@@ -24,7 +24,20 @@ function AwsActivateLogo({ className }: { className?: string }) {
   );
 }
 
-const SPONSOR_LOGOS = [MicrosoftForStartupsLogo, AwsActivateLogo];
+function NvidiaInceptionLogo({ className }: { className?: string }) {
+  return (
+    <div className={`flex shrink-0 items-center gap-2.5 rounded-full border border-border/40 bg-card px-4 py-2 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-border hover:shadow-md ${className ?? ""}`}>
+      <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+        <rect x="1" y="1" width="22" height="22" rx="4" fill="#76B900" />
+        <path d="M12 7c-3.9 0-7 2.7-7 5s3.100 5 7 5 7-2.700 7-5-3.100-5-7-5Zm0 2c2.700 0 4.800 1.400 4.800 3S14.700 15 12 15s-4.800-1.400-4.800-3S9.300 9 12 9Z" fill="#fff" fillRule="evenodd" />
+        <circle cx="12" cy="12" r="1.600" fill="#fff" />
+      </svg>
+      <span className="whitespace-nowrap text-sm font-semibold">NVIDIA Inception</span>
+    </div>
+  );
+}
+
+const SPONSOR_LOGOS = [MicrosoftForStartupsLogo, AwsActivateLogo, NvidiaInceptionLogo];
 
 // Text color is set with literal light/dark classes rather than the
 // text-foreground token: the marquee track animates via CSS transform

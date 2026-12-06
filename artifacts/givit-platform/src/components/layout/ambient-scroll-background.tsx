@@ -19,26 +19,37 @@ export function AmbientScrollBackground() {
   const blobBRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let raf = 0;
+    // One frame per scroll burst instead of an endless loop, and the drift
+    // is clamped: unbounded, the blobs slid down into the middle of long
+    // pages and read as a big hazy shape behind the content.
     function update() {
+      raf = 0;
       const y = window.scrollY;
-      if (blobARef.current) blobARef.current.style.transform = `translate3d(0, ${y * 0.06}px, 0)`;
-      if (blobBRef.current) blobBRef.current.style.transform = `translate3d(0, ${-y * 0.04}px, 0)`;
-      raf = requestAnimationFrame(update);
+      if (blobARef.current) blobARef.current.style.transform = `translate3d(0, ${Math.min(y * 0.06, 120)}px, 0)`;
+      if (blobBRef.current) blobBRef.current.style.transform = `translate3d(0, ${-Math.min(y * 0.04, 120)}px, 0)`;
     }
-    raf = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(raf);
+    function onScroll() {
+      if (!raf) raf = requestAnimationFrame(update);
+    }
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, []);
 
   return (
     <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
       <div
         ref={blobARef}
-        className="absolute -left-32 top-[10%] h-[560px] w-[560px] rounded-full bg-givit-ember/[0.07] blur-3xl dark:bg-givit-ember/[0.1]"
+        className="absolute -left-24 top-[10%] h-[380px] w-[380px] rounded-full bg-givit-ember/[0.04] blur-3xl dark:bg-givit-ember/[0.06]"
       />
       <div
         ref={blobBRef}
-        className="absolute -right-32 top-[55%] h-[520px] w-[520px] rounded-full bg-givit-coral/[0.06] blur-3xl dark:bg-givit-coral/[0.09]"
+        className="absolute -right-24 top-[55%] h-[360px] w-[360px] rounded-full bg-givit-coral/[0.035] blur-3xl dark:bg-givit-coral/[0.05]"
       />
     </div>
   );

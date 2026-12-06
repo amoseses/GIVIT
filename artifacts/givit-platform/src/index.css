@@ -511,3 +511,20 @@
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   font-weight: 500;
 }
+
+/* Icicle glint: a soft highlight that sweeps across a couple of the
+   footer icicles every so often. Off for reduced motion. */
+.icicle-glint {
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  animation: icicle-glint 9s ease-in-out infinite;
+}
+@keyframes icicle-glint {
+  0%, 70%, 100% { opacity: 0; transform: translateX(-20px); }
+  80% { opacity: 1; }
+  90% { opacity: 0; transform: translateX(40px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .icicle-glint { display: none; }
+}
