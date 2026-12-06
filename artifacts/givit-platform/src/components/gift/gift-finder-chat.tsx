@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect } from "react";
-import { AlertTriangle, ExternalLink, Gift, Send, Star, ThumbsDown, ThumbsUp, UserRound, RefreshCw } from "lucide-react";
+import { useState, useRef, useEffect, useMemo } from "react";
+import { AlertTriangle, ExternalLink, Gift, Send, Star, ThumbsDown, ThumbsUp, UserRound, RefreshCw, Search, X } from "lucide-react";
 import { RibbonBow } from "@/components/ui/givit-glyphs";
 import { Lock } from "lucide-react";
 import { lowestPriceId, savingsPercent, unlockHref, useMemberLock } from "@/components/gift/savings";
@@ -12,7 +12,9 @@ import { readLearningProfile, applyFeedback as applyLearningFeedback } from "@/l
 import { productPhotoFallback } from "@/lib/product-photo";
 import { logError, trackUserEvent } from "@/lib/monitoring";
 import { useAuth } from "@/lib/auth/use-auth";
-import { getGiftRecipients, saveGiftRecipient } from "@/lib/supabase/db";
+import { getGiftOccasions, getGiftRecipients, saveGiftRecipient } from "@/lib/supabase/db";
+import { nextOccurrenceDate } from "@/lib/date-utils";
+import { PeopleRow, PeopleMenu, suggestedPeople, type PickablePerson, type PersonSuggestionOption } from "@/components/gift/people-picker";
 import { parseBatchGiftRequest, runBatchGiftSearch, type BatchGiftPlan } from "@/lib/gift-batch";
 import { parseCompareRequest, findBestProductMatch } from "@/lib/gift-compare";
 import { getCohort } from "@/lib/data/gifting-cohorts";
@@ -432,6 +434,18 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
     getGiftRecipients(user.id).then((rows) => { if (mounted) setSavedRecipients(rows as SavedRecipient[]); });
     return () => { mounted = false; };
   }, [user]);
+  // Saved occasions, only to show "Birthday in 12 days" on each person's card.
+  const [occasions, setOccasions] = useState<{ recipient_id: string | null; occasion: string; occasion_date: string }[]>([]);
+  useEffect(() => {
+    if (!user) { setOccasions([]); return; }
+    let mounted = true;
+    getGiftOccasions(user.id).then((rows) => { if (mounted) setOccasions(rows as typeof occasions); }).catch(() => {});
+    return () => { mounted = false; };
+  }, [user]);
+  // Who this search is for, chosen from the "@" menu or a person card. While
+  // set, what's typed is searched as a gift for them using what GIVIT knows.
+  const [activePerson, setActivePerson] = useState<SavedRecipient | null>(null);
+  const [peopleMenu, setPeopleMenu] = useState<{ source: "at" | "search"; query: string; index: number } | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // Accumulates recipient/occasion/budget/interests across turns so
@@ -482,7 +496,111 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Each saved person with their next date and the best match we already have
+  // for them, worked out here from the catalog -- no AI call until they tap.
+  const pickable = useMemo<PickablePerson[]>(() => {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const next = new Map<string, { label: string; days: number }>();
+    for (const o of occasions) {
+      if (!o.recipient_id || !o.occasion_date) continue;
+      const days = Math.round((nextOccurrenceDate(o.occasion_date, now).getTime() - today) / 86400000);
+      const cur = next.get(o.recipient_id);
+      if (!cur || days < cur.days) next.set(o.recipient_id, { label: o.occasion, days });
+    }
+    return savedRecipients
+      .map((r, i) => {
+        const top = i < 12 ? recommendGifts(buildRecipientPrompt(r), { productWeights: {}, tagWeights: {} }, 1, { catalog: catalogRef.current }).results?.[0] : undefined;
+        return {
+          id: r.id,
+          name: r.name,
+          relationship: r.relationship,
+          interests: r.interests,
+          next: next.get(r.id) ?? null,
+          pick: top ? { name: top.name, image: top.image_url } : null,
+        } satisfies PickablePerson;
+      })
+      .sort((a, b) => (a.next?.days ?? 9999) - (b.next?.days ?? 9999));
+  }, [savedRecipients, occasions]);
+  const suggestions = useMemo(() => suggestedPeople(savedRecipients), [savedRecipients]);
+
+  // What the "@" / search menu lists for what has been typed so far.
+  const menuQuery = peopleMenu?.query.trim().toLowerCase() ?? "";
+  const menuPeople = peopleMenu ? pickable.filter((p) => !menuQuery || p.name.toLowerCase().includes(menuQuery) || (p.relationship ?? "").toLowerCase().includes(menuQuery)) : [];
+  const menuSuggestions = peopleMenu ? suggestions.filter((s) => !menuQuery || s.label.toLowerCase().includes(menuQuery)) : [];
+  const menuCount = menuPeople.length + menuSuggestions.length;
+
+  function chooseSavedPerson(id: string) {
+    const person = savedRecipients.find((r) => r.id === id);
+    if (!person) return null;
+    // Picking someone is the confirmation: skip the "is this still accurate?" step.
+    confirmedRecipientIdsRef.current.add(person.id);
+    return person;
+  }
+
+  // From a person card: one tap, straight to ideas for them.
+  function searchForPerson(p: PickablePerson) {
+    const person = chooseSavedPerson(p.id);
+    if (!person) return;
+    setActivePerson(person);
+    void sendMessage(buildRecipientPrompt(person));
+  }
+
+  // From "@" or the search box: attach them to what's about to be typed.
+  function attachPerson(p: PickablePerson) {
+    const person = chooseSavedPerson(p.id);
+    if (!person) return;
+    setActivePerson(person);
+    setInput((text) => text.replace(/(^|\s)@[\w'-]*$/, "$1").trimStart());
+    setPeopleMenu(null);
+    focusInput();
+  }
+
+  function startSuggestedPerson(option: PersonSuggestionOption) {
+    setInput(option.prefill);
+    setPeopleMenu(null);
+    focusInput();
+  }
+
+  function handleInputChange(value: string, caret: number) {
+    setInput(value);
+    const m = value.slice(0, caret).match(/(?:^|\s)@([\w'-]*)$/);
+    if (m) setPeopleMenu({ source: "at", query: m[1] ?? "", index: 0 });
+    else if (peopleMenu?.source === "at") setPeopleMenu(null);
+  }
+
+  function handleInputKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (peopleMenu && menuCount > 0) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        setPeopleMenu({ ...peopleMenu, index: (peopleMenu.index + step + menuCount) % menuCount });
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        const i = Math.min(peopleMenu.index, menuCount - 1);
+        if (i < menuPeople.length) attachPerson(menuPeople[i]!);
+        else startSuggestedPerson(menuSuggestions[i - menuPeople.length]!);
+        return;
+      }
+    }
+    if (e.key === "Escape" && peopleMenu) { setPeopleMenu(null); return; }
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitInput(); }
+  }
+
+  // With someone attached, what's typed is a gift search for them.
+  function submitInput() {
+    const text = input.trim();
+    if (!text) return;
+    setPeopleMenu(null);
+    if (activePerson && !new RegExp(`\\b${escapeRegExp(activePerson.name)}\\b`, "i").test(text)) void sendMessage(`Gift for ${activePerson.name}, ${text}`);
+    else void sendMessage(text);
+  }
+
   function startOver() {
+    setActivePerson(null);
+    setPeopleMenu(null);
     setMessages([GREETING]);
     setInput("");
     setLastQuery("");
@@ -868,21 +986,12 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
     <div className="mx-auto flex min-w-0 w-full max-w-5xl flex-col gap-4 px-0 sm:px-1">
       {messages.length === 1 && (
         <div className="flex flex-col items-center gap-3">
-          {savedRecipients.length > 0 && (
-            <div className="flex flex-wrap justify-center gap-2">
-              {savedRecipients.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => sendMessage(buildRecipientPrompt(r))}
-                  title={r.interests?.length ? `Loves ${r.interests.join(", ")}` : undefined}
-                  className="flex items-center gap-1.5 rounded-full border border-givit-ember/40 px-4 py-2 text-xs font-semibold text-givit-ember transition hover:border-givit-ember hover:bg-givit-ember/5"
-                >
-                  <UserRound className="h-3.5 w-3.5" /> {r.name}{r.relationship ? ` (${r.relationship})` : ""}
-                </button>
-              ))}
-            </div>
-          )}
+          <PeopleRow
+            people={pickable}
+            suggestions={suggestions}
+            onPick={searchForPerson}
+            onSuggest={startSuggestedPerson}
+          />
           <div className="flex flex-wrap justify-center gap-2">
             {[...season.starterPrompts, ...QUICK_PROMPTS].slice(0, 8).map((qp) => (
               <button key={qp.label} type="button" onClick={() => sendMessage(qp.prompt)} className="rounded-full border border-border/60 px-4 py-2 text-xs font-medium text-muted-foreground transition hover:border-givit-ember/60 hover:text-givit-ember">
@@ -959,6 +1068,18 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
           </div>
         </div>
 
+        {activePerson && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border/30 bg-givit-ember/5 px-3 py-2 text-xs sm:px-5">
+            <UserRound className="h-3.5 w-3.5 text-givit-ember" />
+            <span className="text-muted-foreground">
+              For <strong className="font-semibold text-foreground">{activePerson.name}</strong>
+              {activePerson.interests?.length ? <> · {activePerson.interests.slice(0, 3).join(", ")}</> : null}
+              {activePerson.default_budget_cents ? <> · under {formatMoneyLocal(activePerson.default_budget_cents)}</> : null}
+            </span>
+            <button type="button" onClick={() => setPeopleMenu({ source: "search", query: "", index: 0 })} className="font-semibold text-givit-ember hover:underline">change</button>
+            <button type="button" onClick={() => setActivePerson(null)} aria-label="Clear person" className="ml-auto rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-3.5 w-3.5" /></button>
+          </div>
+        )}
         <div ref={scrollContainerRef} className="flex min-w-0 flex-col gap-5 overflow-y-auto border-t border-border/30 p-3 sm:gap-6 sm:p-5" style={{ maxHeight: "65vh" }}>
           {messages.map((msg) => (
             <div key={msg.id}>
@@ -1053,19 +1174,66 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
             </div>
           ))}
         </div>
-        <div className="border-t border-border/30 p-2.5 sm:p-3">
+        <div className="relative border-t border-border/30 p-2.5 sm:p-3">
+          {peopleMenu && (
+            <div className="absolute inset-x-2.5 bottom-full z-20 mb-1 overflow-hidden rounded-xl border border-border bg-card shadow-lg sm:inset-x-3 sm:max-w-sm">
+              {peopleMenu.source === "search" && (
+                <div className="border-b border-border/60 p-2">
+                  <input
+                    autoFocus
+                    value={peopleMenu.query}
+                    onChange={(e) => setPeopleMenu({ source: "search", query: e.target.value, index: 0 })}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") { setPeopleMenu(null); focusInput(); }
+                      else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                        e.preventDefault();
+                        const step = e.key === "ArrowDown" ? 1 : -1;
+                        if (menuCount > 0) setPeopleMenu({ ...peopleMenu, index: (peopleMenu.index + step + menuCount) % menuCount });
+                      } else if (e.key === "Enter" && menuCount > 0) {
+                        e.preventDefault();
+                        const i = Math.min(peopleMenu.index, menuCount - 1);
+                        if (i < menuPeople.length) attachPerson(menuPeople[i]!);
+                        else startSuggestedPerson(menuSuggestions[i - menuPeople.length]!);
+                      }
+                    }}
+                    placeholder="Search your people..."
+                    aria-label="Search people"
+                    className="h-8 w-full rounded-md border border-border bg-background px-2 text-sm outline-none focus:ring-2 focus:ring-givit-ember/20"
+                  />
+                </div>
+              )}
+              <PeopleMenu people={menuPeople} suggestions={menuSuggestions} activeIndex={Math.min(peopleMenu.index, Math.max(0, menuCount - 1))} onPick={attachPerson} onSuggest={startSuggestedPerson} />
+            </div>
+          )}
+          {activePerson && (
+            <div className="mb-2 flex">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-givit-ember/10 px-2.5 py-1 text-xs font-semibold text-givit-ember">
+                <UserRound className="h-3 w-3" /> {activePerson.name}
+                <button type="button" onClick={() => setActivePerson(null)} aria-label={`Remove ${activePerson.name}`} className="rounded-full hover:bg-givit-ember/20"><X className="h-3 w-3" /></button>
+              </span>
+            </div>
+          )}
           <div className="flex min-w-0 items-end gap-2">
+            <button
+              type="button"
+              onClick={() => setPeopleMenu((m) => (m?.source === "search" ? null : { source: "search", query: "", index: 0 }))}
+              aria-label="Search your people"
+              aria-expanded={peopleMenu?.source === "search"}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border/60 text-muted-foreground transition hover:border-givit-ember/60 hover:text-givit-ember"
+            >
+              <Search className="h-4 w-4" />
+            </button>
             <textarea
               ref={inputRef}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(input); } }}
-              placeholder="Tell me more, adjust the budget, or ask for different ideas..."
+              onChange={(e) => handleInputChange(e.target.value, e.target.selectionStart ?? e.target.value.length)}
+              onKeyDown={handleInputKeyDown}
+              placeholder={activePerson ? `Ideas for ${activePerson.name}: a budget, a vibe, anything...` : "Tell me more, or type @ to pick someone you've saved..."}
               rows={1}
               className="flex-1 resize-none rounded-2xl border border-border/60 bg-transparent px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground transition-all focus:outline-none focus:ring-2 focus:ring-givit-ember/30"
               style={{ maxHeight: "120px" }}
             />
-            <button onClick={() => sendMessage(input)} disabled={!input.trim() || loading} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-givit-ember text-white transition-all hover:bg-givit-ember-hover disabled:cursor-not-allowed disabled:opacity-40">
+            <button onClick={submitInput} disabled={!input.trim() || loading} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-givit-ember text-white transition-all hover:bg-givit-ember-hover disabled:cursor-not-allowed disabled:opacity-40">
               <Send className="h-4 w-4" />
             </button>
           </div>
