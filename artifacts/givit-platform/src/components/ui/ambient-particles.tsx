@@ -92,7 +92,7 @@ export function AmbientParticles({ className = "" }: { className?: string }) {
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let width = 0;
     let height = 0;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const particles: Particle[] = [];
 
     function spawn(p: Particle) {
@@ -150,6 +150,7 @@ export function AmbientParticles({ className = "" }: { className?: string }) {
     let frame: number;
     let lastTime = performance.now();
     function tick(now: number) {
+      if (document.hidden) { lastTime = now; frame = requestAnimationFrame(tick); return; }
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 

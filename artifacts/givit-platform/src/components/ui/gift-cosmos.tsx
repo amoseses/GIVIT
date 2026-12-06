@@ -100,7 +100,7 @@ export function GiftCosmos({
     if (!canvas || !ctx) return;
 
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     let width = 0;
     let height = 0;
     let particles: Particle[] = [];
@@ -114,7 +114,7 @@ export function GiftCosmos({
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
       // Density follows area, capped so a huge monitor doesn't get a
       // point count that costs frames.
-      const count = Math.round(Math.min(3200, Math.max(800, (width * height) / 360)));
+      const count = Math.round(Math.min(2200, Math.max(800, (width * height) / 360)));
       particles = buildParticles(arms, count);
     }
     resize();
@@ -202,8 +202,14 @@ export function GiftCosmos({
     }
 
     let raf = 0;
+    // 30fps is plenty for a slow background, and it halves the work; also
+    // stops entirely while the tab is hidden.
+    let lastDraw = 0;
     function loop(time: number) {
-      if (visible) draw(time);
+      if (visible && !document.hidden && time - lastDraw >= 32) {
+        lastDraw = time;
+        draw(time);
+      }
       raf = requestAnimationFrame(loop);
     }
     if (reduceMotion) draw(0);

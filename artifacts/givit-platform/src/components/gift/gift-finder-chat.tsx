@@ -1078,16 +1078,16 @@ export function GiftFinderChat({ initialQuery, variant = "page", initialPersonId
   return (
     <div className={isPanel ? "flex h-full min-h-0 w-full min-w-0 flex-col gap-3" : "mx-auto flex min-w-0 w-full max-w-5xl flex-col gap-4 px-0 sm:px-1"}>
       {messages.length === 1 && (
-        <div className="flex flex-col items-center gap-3">
+        <div className={isPanel ? "flex max-h-[32%] shrink-0 flex-col items-center gap-3 overflow-y-auto overscroll-contain" : "flex flex-col items-center gap-3"}>
           <PeopleRow
             people={pickable}
             suggestions={suggestions}
             onPick={searchForPerson}
             onSuggest={startSuggestedPerson}
           />
-          <div className="flex flex-wrap justify-center gap-2">
-            {[...season.starterPrompts, ...QUICK_PROMPTS].slice(0, 8).map((qp) => (
-              <button key={qp.label} type="button" onClick={() => sendMessage(qp.prompt)} className="rounded-full border border-border/60 px-4 py-2 text-xs font-medium text-muted-foreground transition hover:border-givit-ember/60 hover:text-givit-ember">
+          <div className={isPanel ? "scrollbar-none flex w-full gap-2 overflow-x-auto pb-1" : "flex flex-wrap justify-center gap-2"}>
+            {[...season.starterPrompts, ...QUICK_PROMPTS].slice(0, isPanel ? 4 : 8).map((qp) => (
+              <button key={qp.label} type="button" onClick={() => sendMessage(qp.prompt)} className="shrink-0 rounded-full border border-border/60 px-4 py-2 text-xs font-medium text-muted-foreground transition hover:border-givit-ember/60 hover:text-givit-ember">
                 {qp.label}
               </button>
             ))}
@@ -1146,7 +1146,7 @@ export function GiftFinderChat({ initialQuery, variant = "page", initialPersonId
           </div>
         </aside>
 
-      <div className={`flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border/50 bg-card/60 backdrop-blur-sm ${isPanel ? "min-h-0 flex-1" : ""}`}>
+      <div className={`flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border/50 bg-card/60 backdrop-blur-sm ${isPanel ? "min-h-[220px] flex-1" : ""}`}>
         <div className="flex items-center justify-end px-3 py-2.5 sm:px-5 sm:py-3">
           <div className="mr-auto flex items-center gap-2 rounded-full border border-border/60 px-3 py-1.5"><span className="text-xs font-medium">Second-hand price check</span><button type="button" role="switch" aria-label="Toggle second-hand price checks" aria-checked={secondHandEnabled} onClick={() => setSecondHandEnabled((v) => !v)} className={"relative h-5 w-9 rounded-full transition-colors " + (secondHandEnabled ? "bg-emerald-600" : "bg-muted-foreground/40")}><span className={"absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform " + (secondHandEnabled ? "translate-x-4" : "translate-x-0.5")} /></button></div>
           <div className="flex gap-1.5">

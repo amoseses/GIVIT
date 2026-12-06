@@ -18,6 +18,7 @@ export function useScrollProgress<T extends HTMLElement>() {
   useEffect(() => {
     let raf = 0;
     function measure() {
+      raf = 0;
       const el = ref.current;
       if (el) {
         const rect = el.getBoundingClientRect();
@@ -26,10 +27,23 @@ export function useScrollProgress<T extends HTMLElement>() {
         const next = scrollable > 0 ? Math.min(1, Math.max(0, scrolled / scrollable)) : 0;
         setProgress((prev) => (Math.abs(prev - next) > 0.0005 ? next : prev));
       }
-      raf = requestAnimationFrame(measure);
     }
-    raf = requestAnimationFrame(measure);
-    return () => cancelAnimationFrame(raf);
+    // Only measure when something can have changed (scroll, resize, the
+    // element itself resizing) instead of every frame forever.
+    function schedule() {
+      if (!raf) raf = requestAnimationFrame(measure);
+    }
+    schedule();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    const ro = ref.current && typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+    if (ro && ref.current) ro.observe(ref.current);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      ro?.disconnect();
+    };
   }, []);
 
   return { ref, progress };

@@ -18,33 +18,34 @@ import { FloatingHearts, ConfettiBurst } from "@/components/layout/seasonal-part
 import { useSeason } from "@/lib/season";
 
 import LandingPage from "@/pages/landing";
-import HomePage from "@/pages/home";
-import ProductsPage from "@/pages/products";
-import ProductDetailPage from "@/pages/product-detail";
-import GiftFinderPage from "@/pages/gift";
-import AutoGiftRecommendPage from "@/pages/autogift-recommend";
-import LoginPage from "@/pages/login";
-import SignupPage from "@/pages/signup";
-import ForgotPasswordPage from "@/pages/forgot-password";
-import ResetPasswordPage from "@/pages/reset-password";
-import AuthCallbackPage from "@/pages/auth-callback";
-import ConciergePage from "@/pages/concierge";
-import CalendarPage from "@/pages/calendar";
-import PeoplePage from "@/pages/people";
-import FeedbackPage from "@/pages/feedback";
-import BetaTesterSurveyPage from "@/pages/beta-tester-survey";
-import SubmitProductPage from "@/pages/submit-product";
-import AccountPage from "@/pages/account";
-import OrdersPage from "@/pages/orders";
-import WishlistPage from "@/pages/wishlist";
-import SecretSantaPage from "@/pages/secret-santa";
-import SecretSantaGroupPage from "@/pages/secret-santa-group";
-import AdminPage from "@/pages/admin";
-import PrivacyPage from "@/pages/privacy";
-import TermsPage from "@/pages/terms";
-import AboutPage from "@/pages/about";
-import MembershipPage from "@/pages/membership";
-import GiftGuidePage, { GiftGuideIndexPage } from "@/pages/gift-guide";
+const HomePage = lazy(() => import("@/pages/home"));
+const ProductsPage = lazy(() => import("@/pages/products"));
+const ProductDetailPage = lazy(() => import("@/pages/product-detail"));
+const GiftFinderPage = lazy(() => import("@/pages/gift"));
+const AutoGiftRecommendPage = lazy(() => import("@/pages/autogift-recommend"));
+const LoginPage = lazy(() => import("@/pages/login"));
+const SignupPage = lazy(() => import("@/pages/signup"));
+const ForgotPasswordPage = lazy(() => import("@/pages/forgot-password"));
+const ResetPasswordPage = lazy(() => import("@/pages/reset-password"));
+const AuthCallbackPage = lazy(() => import("@/pages/auth-callback"));
+const ConciergePage = lazy(() => import("@/pages/concierge"));
+const CalendarPage = lazy(() => import("@/pages/calendar"));
+const PeoplePage = lazy(() => import("@/pages/people"));
+const FeedbackPage = lazy(() => import("@/pages/feedback"));
+const BetaTesterSurveyPage = lazy(() => import("@/pages/beta-tester-survey"));
+const SubmitProductPage = lazy(() => import("@/pages/submit-product"));
+const AccountPage = lazy(() => import("@/pages/account"));
+const OrdersPage = lazy(() => import("@/pages/orders"));
+const WishlistPage = lazy(() => import("@/pages/wishlist"));
+const SecretSantaPage = lazy(() => import("@/pages/secret-santa"));
+const SecretSantaGroupPage = lazy(() => import("@/pages/secret-santa-group"));
+const AdminPage = lazy(() => import("@/pages/admin"));
+const PrivacyPage = lazy(() => import("@/pages/privacy"));
+const TermsPage = lazy(() => import("@/pages/terms"));
+const AboutPage = lazy(() => import("@/pages/about"));
+const MembershipPage = lazy(() => import("@/pages/membership"));
+const GiftGuidePage = lazy(() => import("@/pages/gift-guide"));
+const GiftGuideIndexPage = lazy(() => import("@/pages/gift-guide").then((m) => ({ default: m.GiftGuideIndexPage })));
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -172,6 +173,7 @@ function Router() {
           transition: "opacity 180ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms ease",
         }}
       >
+        <Suspense fallback={<div className="min-h-[60vh]" aria-busy="true" />}>
         <Switch location={displayLocation}>
           <Route path="/" component={LandingPage} />
           <Route path="/home" component={HomePage} />
@@ -205,6 +207,7 @@ function Router() {
           <Route path="/gifts/:slug" component={GiftGuidePage} />
           <Route component={NotFound} />
         </Switch>
+        </Suspense>
       </main>
       {!isLanding && <SiteFooter />}
       {!skipLoginPrompt && <LoginPrompt />}
