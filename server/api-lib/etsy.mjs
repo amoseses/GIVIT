@@ -4,6 +4,7 @@
 // shape so they merge into the marketplace the exact same way any other
 // admin-added product does (see src/lib/data/data-layer.ts).
 import { restFetch } from "./supabase-rest.mjs";
+import { catalogItemsFromEtsyRows, upsertCatalogItems } from "./catalog.mjs";
 
 const ETSY_API_BASE = "https://openapi.etsy.com/v3/application";
 const LISTINGS_PER_CATEGORY = 10;
@@ -272,6 +273,14 @@ export async function syncEtsyProducts() {
       headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
       body: JSON.stringify(refreshRows),
     });
+  }
+  // Everything Etsy returned also goes into the searchable catalog, which
+  // refreshes last_seen_at on listings still live and lets the rest age out
+  // after 30 days. Best effort: the catalog table may not exist yet.
+  try {
+    await upsertCatalogItems(catalogItemsFromEtsyRows(rows));
+  } catch (error) {
+    errors.push(`catalog: ${error?.message || error}`);
   }
   return { synced: rows.length, added: newRows.length, refreshed: refreshRows.length, errors };
 }

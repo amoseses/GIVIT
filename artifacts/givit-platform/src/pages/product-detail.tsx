@@ -41,6 +41,16 @@ export default function ProductDetailPage() {
   }, [slug, seedProduct]);
 
   const product = seedProduct ?? dbProduct;
+  // Catalog items that are not among the best few thousand stay searchable on
+  // the site but are kept out of search engines (see scripts/seo-build.mjs).
+  useEffect(() => {
+    if (!product || !String(product.id).startsWith("cat-") || product.gift_match_score >= 60) return;
+    const meta = document.createElement("meta");
+    meta.name = "robots";
+    meta.content = "noindex, follow";
+    document.head.appendChild(meta);
+    return () => { meta.remove(); };
+  }, [product]);
   // Called unconditionally, before the early returns below -- Rules of
   // Hooks. NaN when there's no product yet, which useLocalizedPrice
   // treats the same as "nothing precise to convert" and returns null for.

@@ -5,6 +5,7 @@ import { getUserFromRequest } from "../server/api-lib/auth.mjs";
 import { restFetch } from "../server/api-lib/supabase-rest.mjs";
 import { getCreditStatus, spendCredits, grantCredits, hasGrantedForPaymentIntent, createCreditCheckoutSession, confirmCreditCheckoutSession, CREDIT_PACKS } from "../server/api-lib/credits.mjs";
 import { getStripe } from "../server/api-lib/stripe.mjs";
+import { searchCatalog, upsertCatalogItems } from "../server/api-lib/catalog.mjs";
 
 // The Etsy sync paces its calls to stay under Etsy's 10/sec limit, so a
 // full 11-category run takes well over Vercel's 10s default.
@@ -214,6 +215,41 @@ const GROQ_MAX_CONTENT_CHARS = 40_000;
 // endpoint for the same Hobby-plan 12-function-cap reason called out on
 // the Groq branch below -- admin-triggered, not a cron, so it doesn't need
 // one of the 2 cron slots either.
+// GET ?action=catalog_search&q=&cat=&min=&max=&sort=&cursor= -- one page (24)
+// of the server-side catalog (see src/lib/supabase/catalog-schema.sql). Public
+// and the same for everyone, so the CDN caches it. When the table has not been
+// created yet this answers 503 with no items, and the Marketplace simply shows
+// its curated catalog on its own.
+async function handleCatalogSearch(req: any, res: any) {
+  try {
+    const page = await searchCatalog(req.query ?? {});
+    res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600");
+    res.status(200).json(page);
+  } catch (error: any) {
+    console.error("Catalog search failed:", error?.message);
+    res.status(503).json({ items: [], nextCursor: null, error: "The catalog is unavailable right now." });
+  }
+}
+
+// POST ?action=catalog_ingest -- admin only. Body { items: [{ source, source_id,
+// title, price_cents, image_url, retailer_url, ... }] }, up to 1000 per call.
+// Retailer feeds (see scripts/catalog-import.mjs) and live provider lookups use
+// this to grow the catalog with real, priced items.
+async function handleCatalogIngest(req: any, res: any) {
+  try {
+    const admin = await getUserFromRequest(req);
+    if (!admin) { res.status(401).json({ error: "Not signed in." }); return; }
+    const adminRows = await restFetch(`profiles?id=eq.${admin.id}&select=role`);
+    if (adminRows?.[0]?.role !== "admin") { res.status(403).json({ error: "Admin access required." }); return; }
+    const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 1000) : [];
+    if (items.length === 0) { res.status(400).json({ error: "items is required." }); return; }
+    res.status(200).json(await upsertCatalogItems(items));
+  } catch (error: any) {
+    console.error("Catalog ingest failed:", error?.message);
+    res.status(502).json({ error: error?.message || "Catalog ingest failed." });
+  }
+}
+
 async function handleEtsySync(req: any, res: any) {
   try {
     const admin = await getUserFromRequest(req);
@@ -385,6 +421,16 @@ async function handleGroqChat(req: any, res: any) {
 export default async function handler(req: any, res: any) {
   if (req.method === "POST" && req.query?.action === "etsy_sync") {
     await handleEtsySync(req, res);
+    return;
+  }
+
+  if (req.method === "GET" && req.query?.action === "catalog_search") {
+    await handleCatalogSearch(req, res);
+    return;
+  }
+
+  if (req.method === "POST" && req.query?.action === "catalog_ingest") {
+    await handleCatalogIngest(req, res);
     return;
   }
 

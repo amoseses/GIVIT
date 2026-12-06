@@ -1,0 +1,12 @@
+[
+  { "slug": "christmas", "title": "Christmas gifts they'll actually love", "description": "Christmas gift ideas picked for who they are, with the best price we can find. Stocking stuffers to the big one.", "query": { "q": "christmas", "sort": "best" } },
+  { "slug": "for-mom", "title": "Gifts for mom she'll actually use", "description": "Thoughtful gift ideas for mom, from small treats to keepsakes, ranked by quality and price.", "query": { "q": "mom", "sort": "best" } },
+  { "slug": "for-dad", "title": "Gifts for dad that aren't another tie", "description": "Gift ideas for dad that fit what he really likes, across every budget.", "query": { "q": "dad", "sort": "best" } },
+  { "slug": "for-her", "title": "Gift ideas for her", "description": "Gifts for her that feel personal, picked by quality and price rather than by who pays most.", "query": { "q": "her", "sort": "best" } },
+  { "slug": "for-him", "title": "Gift ideas for him", "description": "Gifts for him that are useful, fun and well reviewed, with the best price at your budget.", "query": { "q": "him", "sort": "best" } },
+  { "slug": "for-teens", "title": "Gifts for teens", "description": "Gift ideas teenagers will really use, from tech to hobbies, ranked for quality and price.", "query": { "q": "teen", "sort": "best" } },
+  { "slug": "for-gamers", "title": "Gifts for gamers", "description": "Gift ideas for gamers at every budget, from stocking stuffers to the big upgrade.", "query": { "q": "gaming", "sort": "best" } },
+  { "slug": "under-25", "title": "Thoughtful gifts under $25", "description": "The best gifts under $25: small, well reviewed and easy to love.", "query": { "max": "25", "sort": "best" } },
+  { "slug": "under-50", "title": "The best gifts under $50", "description": "The best gifts under $50, ranked for quality with the sweet spot just under your budget first.", "query": { "max": "50", "sort": "best" } },
+  { "slug": "under-100", "title": "The best gifts under $100", "description": "The best gifts under $100: generous without the splurge, ranked for quality.", "query": { "max": "100", "sort": "best" } }
+]

@@ -99,6 +99,26 @@ export async function fetchAllProducts(): Promise<MarketplaceProduct[]> {
   return Array.from(bySlug.values());
 }
 
+/** A row of the server-side catalog (catalog_items) as a Marketplace product. */
+export function catalogRowToMarketplaceProduct(r: any): MarketplaceProduct {
+  const p = dbProductToMarketplaceProduct({
+    id: `cat-${r.id}`,
+    slug: r.slug,
+    name: r.title,
+    description: r.description ?? "",
+    price_cents: r.price_cents,
+    images: [{ storage_path: r.image_url }],
+    affiliate_url: r.retailer_url,
+    retailer: r.retailer ?? "",
+    brand: r.retailer ?? "",
+    metadata: { category: r.category },
+    gift_match_score: Math.round((r.gift_score ?? 0) * 100),
+    ai_summary: r.title,
+    created_at: r.created_at,
+  }, 20000 + Number(r.id));
+  return { ...p, tested_badge: "From the full catalog" };
+}
+
 export async function fetchProductBySlug(slug: string): Promise<MarketplaceProduct | null> {
   try {
     const supabase = createClient();
@@ -108,7 +128,16 @@ export async function fetchProductBySlug(slug: string): Promise<MarketplaceProdu
   } catch {
     // fall through to seed data
   }
-  return getMarketplaceProductBySlug(slug);
+  const seed = getMarketplaceProductBySlug(slug);
+  if (seed) return seed;
+  // Not curated: it may be one of the items from the full catalog.
+  try {
+    const { data } = await createClient().from("catalog_items").select("*").eq("slug", slug).maybeSingle();
+    if (data) return catalogRowToMarketplaceProduct(data);
+  } catch {
+    // the catalog table may not exist yet
+  }
+  return null;
 }
 
 export { MARKETPLACE_CATEGORIES, getAllMarketplaceProducts };

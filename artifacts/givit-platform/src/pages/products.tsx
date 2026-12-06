@@ -9,6 +9,7 @@ import { Breadcrumbs, PageShell } from "@/components/layout/page-shell";
 import { RecentlyViewedRail } from "@/components/personalization/recently-viewed";
 import { ProductCard } from "@/components/product/product-card";
 import { ProductGrid } from "@/components/product/product-grid";
+import { CatalogMore } from "@/components/product/catalog-more";
 import { WishlistRail } from "@/components/product/wishlist-button";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/ui/reveal";
@@ -751,6 +752,20 @@ export default function ProductsPage() {
               <p className="py-8 text-center text-sm text-muted-foreground">
                 No products match your filters. <Link href="/products" className="givit-link">Clear filters</Link>
               </p>
+            )}
+            {/* Past the curated picks, the rest of the catalog loads from the
+                server as you scroll (hidden if it is not set up or has no match). */}
+            {!awaitingPersonalization && (
+              <CatalogMore
+                query={{
+                  q,
+                  cat: categorySlug,
+                  min: minStr,
+                  max: maxStr,
+                  // "Best" = quality, with items priced just under your max ahead of far cheaper ones.
+                  sort: sortVal === "price_asc" || sortVal === "price_desc" ? sortVal : maxStr || sortVal === "popular" ? "best" : "relevance",
+                }}
+              />
             )}
           </div>
           </div>

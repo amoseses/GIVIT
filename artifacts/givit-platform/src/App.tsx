@@ -44,6 +44,7 @@ import PrivacyPage from "@/pages/privacy";
 import TermsPage from "@/pages/terms";
 import AboutPage from "@/pages/about";
 import MembershipPage from "@/pages/membership";
+import GiftGuidePage, { GiftGuideIndexPage } from "@/pages/gift-guide";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -200,6 +201,8 @@ function Router() {
           <Route path="/terms" component={TermsPage} />
           <Route path="/about" component={AboutPage} />
           <Route path="/membership" component={MembershipPage} />
+          <Route path="/gifts" component={GiftGuideIndexPage} />
+          <Route path="/gifts/:slug" component={GiftGuidePage} />
           <Route component={NotFound} />
         </Switch>
       </main>
