@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { ExternalLink, Play } from "lucide-react";
 
 import { WishlistButton } from "@/components/product/wishlist-button";
+import { PRODUCT_DRAG_TYPE, openBuddy } from "@/components/buddy/buddy-events";
 import type { MarketplaceProduct } from "@/lib/data/marketplace";
 import { formatMoney } from "@/lib/format";
 import { productPhotoFallback, resolveProductImageSrc } from "@/lib/product-photo";
@@ -87,7 +88,13 @@ export function ProductCard({
     // to a horizontal row (centered image on the left, content + the
     // wishlist action beside it) at mobile widths, and reverts to the
     // regular vertical card from `sm` up.
-    <article className="group flex items-stretch gap-3 overflow-hidden rounded-2xl bg-card p-2 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/10 sm:flex-col sm:gap-0 sm:p-0">
+    <article
+      draggable
+      onDragStart={(e) => {
+        // Drag a card onto Tag to ask about it (desktop; Tag opens his lid to catch it).
+        e.dataTransfer.setData(PRODUCT_DRAG_TYPE, JSON.stringify({ slug: product.slug, name: product.name, priceLabel, image: imageSrc }));
+      }}
+      className="group flex items-stretch gap-3 overflow-hidden rounded-2xl bg-card p-2 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/10 sm:flex-col sm:gap-0 sm:p-0">
       <Link href={`/products/${product.slug}`} className="flex flex-1 items-center gap-3 sm:flex-col sm:items-stretch sm:gap-0">
         {/* 4:3 at sm+, matching product-detail.tsx's hero crop exactly --
             these used to diverge (square here, 4:3 there), so the same
@@ -180,7 +187,17 @@ export function ProductCard({
         </div>
       </Link>
 
-      <div className="flex shrink-0 items-center sm:px-3 sm:pb-3 sm:pt-0">
+      <div className="flex shrink-0 items-center gap-1.5 sm:px-3 sm:pb-3 sm:pt-0">
+        <button
+          type="button"
+          onClick={() => openBuddy({ product: { slug: product.slug, name: product.name, priceLabel, image: imageSrc }, personName: shoppingFor?.name.split(" ")[0] })}
+          aria-label={`Ask Tag about ${product.name}`}
+          title="Ask Tag"
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full border border-border/60 px-2.5 text-xs font-semibold text-muted-foreground transition hover:border-givit-ember/60 hover:text-givit-ember"
+        >
+          <span aria-hidden="true" className="inline-block h-3.5 w-3.5 rounded-full bg-gradient-to-b from-[#fff3ea] to-[#f6b99d] ring-1 ring-givit-ember/40" />
+          Ask Tag
+        </button>
         <WishlistButton
           compact
           item={{

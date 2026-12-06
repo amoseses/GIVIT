@@ -6,6 +6,8 @@ import { PageShell } from "@/components/layout/page-shell";
 export default function GiftFinderPage() {
   const { get } = useSearchParams();
   const initialQuery = get("q");
+  // "Expand" from Tag's panel lands here with the same conversation.
+  const fromTag = get("from") === "tag";
 
   return (
     // PageShell instead of a custom bg-gradient wrapper -- that gradient
@@ -30,7 +32,7 @@ export default function GiftFinderPage() {
           </p>
         </div>
       </section>
-      <GiftFinderChat initialQuery={initialQuery} />
+      <GiftFinderChat initialQuery={initialQuery} persistKey={fromTag ? "tag" : undefined} />
     </PageShell>
   );
 }

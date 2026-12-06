@@ -42,6 +42,12 @@ type Message = {
   personSuggestion?: PersonSuggestion;
 };
 
+const GREETING_PANEL: Message = {
+  id: "greeting",
+  role: "assistant",
+  content: "Hi, I'm Tag. Tell me who you're shopping for and a budget, and I'll bring back picks you can buy right here.",
+};
+
 type Questionnaire = {
   recipient: string;
   relationship: string;
@@ -298,7 +304,12 @@ function EbayUsedPriceLookup({ productName, enabled }: { productName: string; en
   );
 }
 
-function GiftCard({ result, index, onItemFeedback, lowest = false, secondHandEnabled = true }: { result: GiftResult; index: number; onItemFeedback: (result: GiftResult, liked: boolean) => void; lowest?: boolean; secondHandEnabled?: boolean }) {
+function buyLink(catalog: MarketplaceProduct[], slug: string): { retailer: string; url: string } | undefined {
+  const p = catalog.find((x) => x.slug === slug);
+  return p?.affiliate_url ? { retailer: p.retailer || "the retailer", url: p.affiliate_url } : undefined;
+}
+
+function GiftCard({ result, index, onItemFeedback, lowest = false, secondHandEnabled = true, panel = false, moreHref, buy }: { result: GiftResult; index: number; onItemFeedback: (result: GiftResult, liked: boolean) => void; lowest?: boolean; secondHandEnabled?: boolean; panel?: boolean; moreHref?: string; buy?: { retailer: string; url: string } }) {
   const [imageSrc, setImageSrc] = useState(result.image_url || productPhotoFallback(result.slug, result.category_slug));
   // Tapping Like/Not this used to give zero visual confirmation — the
   // buttons looked identical before and after a click, so users couldn't
@@ -379,6 +390,26 @@ function GiftCard({ result, index, onItemFeedback, lowest = false, secondHandEna
               <ExternalLink className="h-3.5 w-3.5" /> View product
             </Link>
           )}
+          {panel && !locked && buy ? (
+            <a
+              href={buy.url}
+              target="_blank"
+              rel="noopener noreferrer sponsored"
+              onClick={() => trackUserEvent("outbound_click", { slug: result.slug, retailer: buy.retailer, source: "tag_panel", position: index })}
+              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-givit-ember/50 px-3 text-xs font-semibold text-givit-ember transition hover:bg-givit-ember/10"
+            >
+              <ExternalLink className="h-3.5 w-3.5" /> Buy at {buy.retailer}
+            </a>
+          ) : null}
+          {panel && !locked && moreHref ? (
+            <Link
+              href={moreHref}
+              onClick={() => trackUserEvent("tag_more_like_this", { slug: result.slug })}
+              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full bg-muted px-3 text-xs font-semibold text-foreground transition hover:bg-muted/70"
+            >
+              More like this in Marketplace
+            </Link>
+          ) : null}
           {locked ? null : <WishlistButton compact item={{ slug: result.slug, name: result.name, href: `/products/${result.slug}`, image: imageSrc, price: formatMoneyLocal(displayPrice) }} />}
           {feedback ? (
             <div className={`flex h-8 items-center justify-center gap-1.5 rounded-full text-xs font-semibold ${feedback === "liked" ? "bg-success/10 text-success" : "bg-muted text-muted-foreground"}`}>
@@ -414,10 +445,54 @@ function GiftCard({ result, index, onItemFeedback, lowest = false, secondHandEna
   );
 }
 
-export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {}) {
+export type GiftFinderChatProps = {
+  initialQuery?: string;
+  /** "page" is the full /gift layout; "panel" is Tag's compact single-column chat. */
+  variant?: "page" | "panel";
+  /** A saved person to shop for as soon as their profile has loaded. */
+  initialPersonId?: string;
+  /** Extra one-tap prompts shown above the input (e.g. about one product). */
+  contextChips?: { label: string; prompt: string }[];
+  onLoadingChange?: (loading: boolean) => void;
+  /** Keep and restore the conversation in sessionStorage under this key. */
+  persistKey?: string;
+};
+
+const CONVO_PREFIX = "givit:convo:";
+function loadConversation(key: string | undefined, fallback: Message): Message[] {
+  if (!key) return [fallback];
+  try {
+    const raw = sessionStorage.getItem(CONVO_PREFIX + key);
+    const rows = raw ? (JSON.parse(raw) as Message[]) : null;
+    if (Array.isArray(rows) && rows.length > 0) return rows;
+  } catch { /* corrupt or unavailable: start fresh */ }
+  return [fallback];
+}
+function saveConversation(key: string | undefined, rows: Message[]) {
+  if (!key) return;
+  try {
+    const keep = rows.filter((m) => !m.loading).slice(-30);
+    if (keep.length <= 1) sessionStorage.removeItem(CONVO_PREFIX + key);
+    else sessionStorage.setItem(CONVO_PREFIX + key, JSON.stringify(keep));
+  } catch { /* storage full: the chat still works, it just won't carry over */ }
+}
+
+// "More like this in Marketplace": the same kind of item, a little room on
+// price, and the person carried along so the page opens "Shopping for Mom".
+function moreLikeHref(result: GiftRecommendResult, personId?: string) {
+  const keyword = result.gift_tags[0] || result.category_slug || result.name.split(/\s+/).slice(0, 2).join(" ");
+  const max = Math.max(5, Math.ceil(((result.sale_price_cents ?? result.price_cents) / 100) * 1.25));
+  const params = new URLSearchParams({ q: keyword, max: String(max) });
+  if (personId) params.set("for", personId);
+  return `/products?${params.toString()}`;
+}
+
+export function GiftFinderChat({ initialQuery, variant = "page", initialPersonId, contextChips, onLoadingChange, persistKey }: GiftFinderChatProps = {}) {
+  const isPanel = variant === "panel";
+  const greeting = isPanel ? GREETING_PANEL : GREETING;
   const season = useSeason();
   const { user, profile: authProfile } = useAuth();
-  const [messages, setMessages] = useState<Message[]>([GREETING]);
+  const [messages, setMessages] = useState<Message[]>(() => loadConversation(persistKey, greeting));
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [lastQuery, setLastQuery] = useState("");
@@ -493,6 +568,9 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
     if (container) container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
   }, [messages]);
 
+  useEffect(() => { saveConversation(persistKey, messages); }, [persistKey, messages]);
+  useEffect(() => { onLoadingChange?.(loading); }, [loading, onLoadingChange]);
+
   useEffect(() => {
     if (initialQuery?.trim()) sendMessage(initialQuery.trim());
     // Only ever auto-send once, on mount — not on every initialQuery identity change.
@@ -540,6 +618,18 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
     confirmedRecipientIdsRef.current.add(person.id);
     return person;
   }
+
+  // Opened from a bubble like "Mom's birthday is in 12 days": jump straight
+  // to ideas for her once her saved profile has loaded.
+  const personHandledRef = useRef(false);
+  useEffect(() => {
+    if (!initialPersonId || personHandledRef.current) return;
+    const p = pickable.find((x) => x.id === initialPersonId);
+    if (!p) return;
+    personHandledRef.current = true;
+    searchForPerson(p);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPersonId, pickable]);
 
   // From a person card: one tap, straight to ideas for them.
   function searchForPerson(p: PickablePerson) {
@@ -604,7 +694,7 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
   function startOver() {
     setActivePerson(null);
     setPeopleMenu(null);
-    setMessages([GREETING]);
+    setMessages([greeting]);
     setInput("");
     setLastQuery("");
     setForm({ recipient: "", relationship: "", age: "", gender: "Prefer not to say", occasion: "Birthday", budget: "", interests: "", style: "Practical", avoid: "" });
@@ -986,7 +1076,7 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
   }
 
   return (
-    <div className="mx-auto flex min-w-0 w-full max-w-5xl flex-col gap-4 px-0 sm:px-1">
+    <div className={isPanel ? "flex h-full min-h-0 w-full min-w-0 flex-col gap-3" : "mx-auto flex min-w-0 w-full max-w-5xl flex-col gap-4 px-0 sm:px-1"}>
       {messages.length === 1 && (
         <div className="flex flex-col items-center gap-3">
           <PeopleRow
@@ -1005,23 +1095,23 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
         </div>
       )}
 
-      <div className="grid min-w-0 gap-3 sm:gap-4 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start">
+      <div className={isPanel ? "flex min-h-0 flex-1 flex-col gap-3" : "grid min-w-0 gap-3 sm:gap-4 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start"}>
         {/* The agent's working brief, back as a real sidebar -- this is what
             GIVIT is actually reasoning against, not a form gating access to
             the chat, so it stays visible and in view while the chat runs. */}
-        <aside className="rounded-2xl border border-border/50 lg:sticky lg:top-28">
+        <aside className={isPanel ? "shrink-0 rounded-2xl border border-border/50" : "rounded-2xl border border-border/50 lg:sticky lg:top-28"}>
           <button
             type="button"
             onClick={() => setShowQuestionnaire((v) => !v)}
-            className="flex w-full items-center justify-between px-4 py-3 lg:pointer-events-none"
+            className={isPanel ? "flex w-full items-center justify-between px-4 py-2.5" : "flex w-full items-center justify-between px-4 py-3 lg:pointer-events-none"}
           >
             <span className="flex items-center gap-1.5 text-givit-ember">
               <span className="tech-dot" />
               <span className="text-[10px] font-bold uppercase tracking-[0.15em]">The brief</span>
             </span>
-            <span className="text-xs font-semibold text-muted-foreground lg:hidden">{showQuestionnaire ? "Hide" : "Edit"}</span>
+            <span className={isPanel ? "text-xs font-semibold text-muted-foreground" : "text-xs font-semibold text-muted-foreground lg:hidden"}>{isPanel ? (showQuestionnaire ? "Hide details" : "Add details") : showQuestionnaire ? "Hide" : "Edit"}</span>
           </button>
-          <div className={`grid gap-4 border-t border-border/40 px-4 py-5 ${showQuestionnaire ? "grid" : "hidden"} lg:grid`}>
+          <div className={`grid gap-4 border-t border-border/40 px-4 py-5 ${showQuestionnaire ? "grid" : "hidden"} ${isPanel ? "max-h-[45vh] overflow-y-auto" : "lg:grid"}`}>
             <Field label="Who is it for?" value={form.recipient} placeholder="Mom, partner, boss..." onChange={(recipient) => setForm((prev) => ({ ...prev, recipient }))} />
             <Field label="Relationship" value={form.relationship} placeholder="Close, formal..." onChange={(relationship) => setForm((prev) => ({ ...prev, relationship }))} />
             <Field label="Age" value={form.age} placeholder="25, 30-40, teenager..." onChange={(age) => setForm((prev) => ({ ...prev, age }))} />
@@ -1056,7 +1146,7 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
           </div>
         </aside>
 
-      <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border/50 bg-card/60 backdrop-blur-sm">
+      <div className={`flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border/50 bg-card/60 backdrop-blur-sm ${isPanel ? "min-h-0 flex-1" : ""}`}>
         <div className="flex items-center justify-end px-3 py-2.5 sm:px-5 sm:py-3">
           <div className="mr-auto flex items-center gap-2 rounded-full border border-border/60 px-3 py-1.5"><span className="text-xs font-medium">Second-hand price check</span><button type="button" role="switch" aria-label="Toggle second-hand price checks" aria-checked={secondHandEnabled} onClick={() => setSecondHandEnabled((v) => !v)} className={"relative h-5 w-9 rounded-full transition-colors " + (secondHandEnabled ? "bg-emerald-600" : "bg-muted-foreground/40")}><span className={"absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform " + (secondHandEnabled ? "translate-x-4" : "translate-x-0.5")} /></button></div>
           <div className="flex gap-1.5">
@@ -1083,7 +1173,7 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
             <button type="button" onClick={() => setActivePerson(null)} aria-label="Clear person" className="ml-auto rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-3.5 w-3.5" /></button>
           </div>
         )}
-        <div ref={scrollContainerRef} className="flex min-w-0 flex-col gap-5 overflow-y-auto border-t border-border/30 p-3 sm:gap-6 sm:p-5" style={{ maxHeight: "65vh" }}>
+        <div ref={scrollContainerRef} className={`flex min-w-0 flex-col gap-5 overflow-y-auto border-t border-border/30 p-3 sm:gap-6 sm:p-5 ${isPanel ? "min-h-0 flex-1" : ""}`} style={isPanel ? undefined : { maxHeight: "65vh" }}>
           {messages.map((msg) => (
             <div key={msg.id}>
               {msg.role === "user" ? (
@@ -1110,9 +1200,9 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
                     </div>
                   )}
                   {msg.results && msg.results.length > 0 && (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                      {msg.results.map((result, idx) => <GiftCard key={result.id} result={result} index={idx} onItemFeedback={handleItemFeedback} lowest={lowestPriceId(msg.results!) === result.id} secondHandEnabled={secondHandEnabled} />)}
-                      <div className="flex flex-wrap items-center gap-3 border-t border-border/30 pt-3 text-xs text-muted-foreground sm:col-span-2 xl:col-span-3">
+                    <div className={isPanel ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"}>
+                      {msg.results.map((result, idx) => <GiftCard key={result.id} result={result} index={idx} panel={isPanel} moreHref={isPanel ? moreLikeHref(result, activeRecipientRef.current?.id ?? activePerson?.id) : undefined} buy={isPanel ? buyLink(catalogRef.current, result.slug) : undefined} onItemFeedback={handleItemFeedback} lowest={lowestPriceId(msg.results!) === result.id} secondHandEnabled={secondHandEnabled} />)}
+                      <div className={`flex flex-wrap items-center gap-3 border-t border-border/30 pt-3 text-xs text-muted-foreground ${isPanel ? "" : "sm:col-span-2 xl:col-span-3"}`}>
                         <span className="font-semibold text-givit-ink">Did these feel right?</span>
                         <button type="button" onClick={() => handleFeedback(msg.results ?? [], true)} className="inline-flex items-center gap-1 rounded-full bg-success/10 px-3 py-1 font-semibold text-success transition hover:bg-success/20"><ThumbsUp className="h-3.5 w-3.5" /> Satisfied</button>
                         <button type="button" onClick={() => handleFeedback(msg.results ?? [], false)} className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1 font-semibold text-muted-foreground transition hover:bg-muted/70"><ThumbsDown className="h-3.5 w-3.5" /> Not yet</button>
@@ -1206,6 +1296,15 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
                 </div>
               )}
               <PeopleMenu people={menuPeople} suggestions={menuSuggestions} activeIndex={Math.min(peopleMenu.index, Math.max(0, menuCount - 1))} onPick={attachPerson} onSuggest={startSuggestedPerson} />
+            </div>
+          )}
+          {contextChips && contextChips.length > 0 && !loading && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {contextChips.map((c) => (
+                <button key={c.label} type="button" onClick={() => sendMessage(c.prompt)} className="rounded-full border border-givit-ember/40 bg-givit-ember/5 px-3 py-1 text-[11px] font-semibold text-givit-ember transition hover:bg-givit-ember/10">
+                  {c.label}
+                </button>
+              ))}
             </div>
           )}
           {activePerson && (

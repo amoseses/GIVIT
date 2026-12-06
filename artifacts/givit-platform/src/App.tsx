@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
@@ -46,6 +46,23 @@ import AboutPage from "@/pages/about";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
+
+// Tag, the buddy: loaded after first paint, when the browser is idle, so it
+// can never slow the page down. Nothing else imports it (see buddy-events).
+const Buddy = lazy(() => import("@/components/buddy/buddy"));
+function BuddyMount() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(() => setReady(true), { timeout: 3000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const id = window.setTimeout(() => setReady(true), 1500);
+    return () => window.clearTimeout(id);
+  }, []);
+  return ready ? <Suspense fallback={null}><Buddy /></Suspense> : null;
+}
 
 // Route swaps used to be an instant unmount/remount — the old page's content
 // vanished and the new page's (plus its own entrance animations) popped in on
@@ -188,6 +205,7 @@ function Router() {
       {!skipLoginPrompt && <LoginPrompt />}
       <BetaFeedbackWidget betaMode={isBetaTesting} />
       <PendingPeopleFlusher />
+      <BuddyMount />
     </div>
   );
 }
