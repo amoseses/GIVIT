@@ -10,19 +10,10 @@ import { useScrollProgress } from "@/lib/hooks/use-scroll-progress";
 import { getMarketplaceProductBySlug } from "@/lib/data/marketplace";
 import { formatMoney } from "@/lib/format";
 import { Reveal } from "@/components/ui/reveal";
-import { ScrollProgressRail, type RailSection } from "@/components/layout/scroll-progress-rail";
 import { MembershipSection } from "@/components/personalization/membership-section";
 
 // Sections on the progress rail, in page order. "membership" only exists
 // on the page when that flag is on; the rail skips ids it can't find.
-const RAIL_SECTIONS: RailSection[] = [
-  { id: "top", label: "Start" },
-  { id: "story", label: "How it works" },
-  { id: "gifts", label: "Real gifts" },
-  { id: "membership", label: "Membership" },
-  { id: "begin", label: "Begin" },
-];
-
 const ROTATING_PROMPTS = [
   "wireless headphones under $100",
   "a coffee maker with free shipping",
@@ -68,7 +59,7 @@ function StoryScroll() {
   const rotationY = 8 + progress * 380;
 
   return (
-    <section id="story" ref={ref} className="relative bg-black" style={{ height: `${STORY_STEPS.length * 90}vh` }}>
+    <section id="story" ref={ref} className="relative bg-black" style={{ height: `${STORY_STEPS.length * 70}vh` }}>
       <div className="sticky top-0 flex h-screen items-center overflow-hidden">
         <div className="pointer-events-none absolute left-1/2 top-1/2 h-[480px] w-[480px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-givit-ember/6 blur-3xl" />
         <div className="container relative grid items-center gap-10 md:grid-cols-2 md:gap-16">
@@ -195,7 +186,6 @@ export default function LandingPage() {
 
   return (
     <div className="bg-black">
-    <ScrollProgressRail sections={RAIL_SECTIONS} />
     {/* The hero sits in its own rounded frame, inset from the edge of
         the window, with the ribbon cosmos turning slowly behind it. */}
     <div className="p-2 sm:p-3">

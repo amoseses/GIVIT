@@ -77,7 +77,6 @@ const PaymentElementForm = forwardRef<PaymentFormHandle, PaymentElementFormProps
 const ACCOUNT_SECTIONS: AccountNavItem[] = [
   { id: "profile", label: "Profile" },
   ...(MEMBERSHIP_ENABLED ? [{ id: "membership", label: "Membership" }] : []),
-  { id: "orders", label: "Orders" },
   { id: "wishlist", label: "Wishlist" },
   { id: "addresses", label: "Addresses" },
   { id: "payment", label: "Payment" },
@@ -89,7 +88,6 @@ const QUICK_LINKS: AccountQuickLink[] = [
   { href: "/people", label: "People" },
   { href: "/concierge", label: "AutoGift" },
   { href: "/gift", label: "Your Gift AI" },
-  { href: "/submit-product", label: "Submit a product" },
   { href: "/wishlist", label: "Wishlist" },
   { href: "/secret-santa", label: "Secret Santa" },
 ];
@@ -630,12 +628,6 @@ export default function AccountPage() {
   return (
     <PageShell className="max-w-6xl">
       <AccountLayout sections={ACCOUNT_SECTIONS} links={QUICK_LINKS} header={profileHeader}>
-        <AccountSection id="testing" title="GIVIT beta" description="All recommendation and price-comparison features are currently free to test.">
-          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            No credits, credit packs, or membership payments are active during beta. The planned membership is a flat $5 per month for access to GIVIT's AI recommendations and lowest-price comparisons across connected stores.
-          </p>
-        </AccountSection>
-
         {/* Membership -- behind VITE_ENABLE_MEMBERSHIP until the founders
             land on real pricing (see MEMBERSHIP_TIERS in credits.ts and
             credits.mjs). The backend (subscription checkout, webhook sync,
@@ -681,33 +673,6 @@ export default function AccountPage() {
             )}
           </AccountSection>
         )}
-
-        <AccountSection id="orders" title="Orders" description="Your most recent purchases and AutoGifts.">
-          {orders.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No orders yet.</p>
-          ) : (
-            <>
-              <ul className="divide-y divide-border/40">
-                {orders.slice(0, 3).map((order: any) => (
-                  <li key={order.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-3.5 text-sm first:pt-0 sm:grid-cols-[minmax(0,1fr)_9rem_5rem]">
-                    <span className="text-foreground">{new Date(order.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span>
-                    <span className="order-3 col-span-2 flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted-foreground sm:order-none sm:col-span-1">
-                      <span
-                        aria-hidden="true"
-                        className={`h-1.5 w-1.5 rounded-full ${order.status === "delivered" ? "bg-success" : order.status === "shipped" ? "bg-givit-teal" : "bg-givit-ember"}`}
-                      />
-                      {order.status}
-                    </span>
-                    <span className="text-right font-medium tabular-nums text-givit-ink">${(order.total_cents / 100).toFixed(2)}</span>
-                  </li>
-                ))}
-              </ul>
-              <Link href="/orders" className={`mt-4 ${textLinkClass}`}>
-                View all {orders.length} order{orders.length !== 1 ? "s" : ""} <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </>
-          )}
-        </AccountSection>
 
         <AccountSection id="wishlist" title="Wishlist" description="Gifts you've saved for later.">
           {wishlist.length === 0 ? (

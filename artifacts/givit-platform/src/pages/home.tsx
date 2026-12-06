@@ -147,7 +147,7 @@ export default function HomePage() {
       </section>
 
       {/* How it works — explains the mechanism before showing it in action below */}
-      <HowItWorksScroll />
+      {!user && <HowItWorksScroll />}
 
       {user && (
         <div className="container mt-6">

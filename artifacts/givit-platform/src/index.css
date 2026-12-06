@@ -528,3 +528,12 @@
 @media (prefers-reduced-motion: reduce) {
   .icicle-glint { display: none; }
 }
+
+/* The page must only ever scroll up and down. `clip` (not `hidden`) stops
+   any stray wide element from letting the page pan sideways without
+   turning html/body into scroll containers, which would break the sticky
+   sections and the header. */
+html, body {
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+}

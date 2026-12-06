@@ -247,7 +247,6 @@ export function HeaderProfileButton({ loggedIn, email, displayName, role, avatar
             <DropdownMenuSeparator className="my-2" />
 
             <DropdownMenuItem onClick={() => go("/account")}>Account</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => go("/orders")}>Orders</DropdownMenuItem>
             <DropdownMenuItem onClick={() => go("/wishlist")}>Wishlist</DropdownMenuItem>
             {isAdmin ? (
               <>

@@ -109,7 +109,7 @@ export function BetaFeedbackWidget({ betaMode = false }: { betaMode?: boolean })
       {open && (
         <div className="slide-up w-[calc(100vw-2rem)] max-w-sm overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
           <div className="flex items-center justify-between border-b border-border/40 bg-black px-4 py-3">
-            <p className="text-sm font-semibold text-white">{betaMode ? "Beta testing survey" : "Beta feedback"}</p>
+            <p className="text-sm font-semibold text-white">Feedback</p>
             <button type="button" onClick={close} aria-label="Close feedback" className="rounded-full p-1 text-white/60 hover:bg-white/10 hover:text-white">
               <X className="h-4 w-4" />
             </button>
@@ -128,7 +128,7 @@ export function BetaFeedbackWidget({ betaMode = false }: { betaMode?: boolean })
             </div>
           ) : (
             <div className="p-4">
-              <p className="mb-3 text-xs leading-5 text-muted-foreground">{betaMode ? "Free access — no login needed. Share your email and one general note so we can track beta feedback." : "One tap, no need to sign in."}</p>
+              <p className="mb-3 text-xs leading-5 text-muted-foreground">{betaMode ? "Free access — no login needed. Share your email and one general note so we can follow up." : "One tap, no need to sign in."}</p>
               {betaMode ? (
                 <form onSubmit={handleSubmit} className="space-y-3">
                   <input
@@ -147,14 +147,14 @@ export function BetaFeedbackWidget({ betaMode = false }: { betaMode?: boolean })
                     placeholder="General notes, bugs, confusing spots, or ideas…"
                     className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
                   />
-                  {betaTesterId && <p className="text-[11px] text-muted-foreground">Tracking beta tester: {betaTesterId}</p>}
+                  {betaTesterId && <p className="text-[11px] text-muted-foreground">Tracking tester: {betaTesterId}</p>}
                   {error && <p className="text-xs text-destructive">{error}</p>}
                   <button
                     type="submit"
                     disabled={sending || !message.trim()}
                     className="flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-givit-ember text-xs font-semibold text-white transition hover:bg-givit-ember-hover disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    <Send className="h-3.5 w-3.5" /> {sending ? "Sending…" : "Send beta feedback"}
+                    <Send className="h-3.5 w-3.5" /> {sending ? "Sending…" : "Send feedback"}
                   </button>
                 </form>
               ) : (
@@ -218,14 +218,14 @@ export function BetaFeedbackWidget({ betaMode = false }: { betaMode?: boolean })
           <button
             type="button"
             onClick={dismissNudge}
-            aria-label="Dismiss beta feedback tip"
+            aria-label="Dismiss feedback tip"
             className="absolute right-2 top-2 rounded-full p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground"
           >
             <X className="h-3.5 w-3.5" />
           </button>
-          <p className="text-sm font-semibold text-givit-ink">Beta testing survey — leave feedback here.</p>
+          <p className="text-sm font-semibold text-givit-ink">Spot something off? Tell us here.</p>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            {betaMode ? "This beta link is tracked for tester feedback. No login is needed to browse and try features." : "Tap the corner widget anytime to share bugs, confusing moments, or ideas while you browse."}
+            {betaMode ? "Your feedback on this link is tracked. No login is needed to browse and try features." : "Tap the corner widget anytime to share bugs, confusing moments, or ideas while you browse."}
           </p>
           <button
             type="button"
