@@ -25,5 +25,8 @@ export async function restFetch(path, init = {}) {
     const text = await res.text().catch(() => "");
     throw new Error(`Supabase REST ${path} failed (${res.status}): ${text || res.statusText}`);
   }
-  return res.status === 204 ? null : res.json();
+  // Writes sent with Prefer: return=minimal come back 201/200 with an empty body;
+  // res.json() on that throws "Unexpected end of JSON input".
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
 }
