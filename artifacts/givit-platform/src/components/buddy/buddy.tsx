@@ -270,7 +270,7 @@ export default function Buddy() {
       try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* ignore */ }
       setLine(null);
       setMenu(false);
-      brain.grab();
+      brain.grab(d.startX, d.startY);
     }
     brain.carry(e.clientX, e.clientY);
   };

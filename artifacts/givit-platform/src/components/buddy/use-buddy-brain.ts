@@ -387,8 +387,12 @@ export function useBuddyBrain(opts: BrainOptions) {
 
   // ---- being picked up -----------------------------------------------------
   /** Someone has hold of him: drop whatever he was doing. */
-  function grab() {
+  const grabOrigin = useRef({ px: 0, py: 0, x0: 0, l0: 0 });
+  function grab(pointerX: number, pointerY: number) {
     epoch.current += 1;
+    // Remember where he was and where the pointer was, so he moves with the
+    // pointer from there instead of jumping to sit under it.
+    grabOrigin.current = { px: pointerX, py: pointerY, x0: x.get(), l0: lift.get() };
     locked.current = true;
     stopAll();
     window.clearTimeout(tiltTimer.current);
@@ -405,9 +409,10 @@ export function useBuddyBrain(opts: BrainOptions) {
   function carry(clientX: number, clientY: number) {
     const s = o.current.size;
     const h = s * 1.09;
-    const nx = Math.min(Math.max(clientX - s / 2, EDGE_PAD), window.innerWidth - s - EDGE_PAD);
-    const maxLift = Math.max(0, window.innerHeight - 12 - h - 72);
-    const nl = Math.min(Math.max(window.innerHeight - 12 - clientY - 0.65 * h, 0), maxLift);
+    const g = grabOrigin.current;
+    const nx = Math.min(Math.max(g.x0 + (clientX - g.px), EDGE_PAD), window.innerWidth - s - EDGE_PAD);
+    const maxLift = Math.max(0, window.innerHeight - 12 - h - 120);
+    const nl = Math.min(Math.max(g.l0 + (g.py - clientY), 0), maxLift);
     const dx = nx - x.get();
     if (Math.abs(dx) > 0.5) setFacing(dx > 0 ? "right" : "left");
     x.set(nx);
