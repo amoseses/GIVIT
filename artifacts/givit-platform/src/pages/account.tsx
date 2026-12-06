@@ -7,6 +7,7 @@ import { PageShell } from "@/components/layout/page-shell";
 import { useAuth } from "@/lib/auth/use-auth";
 import { getUserOrders, getUserAutoGiftOrders, getUserAddresses, getUserPaymentMethods, getWishlist, updateProfile, saveUserAddress, saveUserPaymentMethod, deleteUserAddress, deleteUserPaymentMethod } from "@/lib/supabase/db";
 import { NotificationSettingsCard } from "@/components/personalization/notification-settings";
+import { PeoplePreferences } from "@/components/personalization/people-preferences";
 import { getStripePromise, hasStripePublishableKey } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/client";
 import { normalizePhoneE164 } from "@/lib/utils";
@@ -80,6 +81,7 @@ const ACCOUNT_SECTIONS: AccountNavItem[] = [
   { id: "wishlist", label: "Wishlist" },
   { id: "addresses", label: "Addresses" },
   { id: "payment", label: "Payment" },
+  { id: "preferences", label: "Preferences" },
   { id: "notifications", label: "Notifications" },
   { id: "security", label: "Security" },
 ];
@@ -811,6 +813,10 @@ export default function AccountPage() {
               </div>
             </div>
           )}
+        </AccountSection>
+
+        <AccountSection id="preferences" title="Preferences" description="How GIVIT looks after the people you shop for.">
+          <PeoplePreferences />
         </AccountSection>
 
         {/* NotificationSettingsCard brings its own surface and heading, so

@@ -1,0 +1,24 @@
+import { useState } from "react";
+
+import { Switch } from "@/components/ui/switch";
+import { getAutoUpdatePeople, setAutoUpdatePeople } from "@/lib/people/people-prefs";
+
+// Account-level switches for how GIVIT looks after the people you shop for.
+export function PeoplePreferences() {
+  const [autoUpdate, setAutoUpdate] = useState(getAutoUpdatePeople);
+  return (
+    <div className="flex items-start justify-between gap-6">
+      <div className="max-w-xl">
+        <p className="text-sm font-medium text-givit-ink">Keep my people updated automatically</p>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+          When you tell Gift AI something new about someone you've already saved, like a new interest or something to avoid, GIVIT adds it for you and lets you undo it. New people are always your call.
+        </p>
+      </div>
+      <Switch
+        checked={autoUpdate}
+        onCheckedChange={(on) => { setAutoUpdate(on); setAutoUpdatePeople(on); }}
+        aria-label="Keep my people updated automatically"
+      />
+    </div>
+  );
+}

@@ -17,6 +17,10 @@ import { parseBatchGiftRequest, runBatchGiftSearch, type BatchGiftPlan } from "@
 import { parseCompareRequest, findBestProductMatch } from "@/lib/gift-compare";
 import { getCohort } from "@/lib/data/gifting-cohorts";
 import { useSeason } from "@/lib/season";
+import { PersonSuggestionCard, type PersonSuggestion } from "@/components/gift/person-suggestion-card";
+import { applyDiff, candidateFromMessage, diffPerson, describeDiff, displayName, matchPerson, newPersonRecord, type PersonCandidate, type SavedPerson } from "@/lib/people/person-merge";
+import { addPendingPerson, getAutoUpdatePeople } from "@/lib/people/people-prefs";
+import { toast } from "sonner";
 
 type GiftResult = GiftRecommendResult;
 
@@ -32,6 +36,7 @@ type Message = {
   batch?: BatchGiftPlan;
   compare?: { a: GiftResult; b: GiftResult; winner: "a" | "b" | "tie" };
   cta?: { label: string; href: string };
+  personSuggestion?: PersonSuggestion;
 };
 
 type Questionnaire = {
@@ -444,6 +449,9 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
   // accurate?" confirm step this session -- so a follow-up message that
   // mentions them again doesn't ask a second time.
   const confirmedRecipientIdsRef = useRef<Set<string>>(new Set());
+  // One prompt per person (and per distinct change) per conversation: once
+  // someone has been offered -- saved, skipped or ignored -- don't ask again.
+  const suggestedKeysRef = useRef<Set<string>>(new Set());
   // Starts with the static seed catalog (available instantly, no network
   // wait) and upgrades in the background to the Supabase-merged catalog, so
   // admin-added products become real, recommendable candidates instead of
@@ -632,9 +640,13 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
 
       (final.results ?? []).forEach((r) => shownIdsRef.current.add(r.id));
       trackUserEvent("ai_recommendation_generated", { queryLength: trimmed.length, resultCount: final.results?.length ?? 0, tags: final.tags });
-      setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, content: final.message ?? "", results: final.results ?? [], needsFollowUp: final.needsFollowUp, generalQuestion: data.generalQuestion, loading: false } : m)));
+      const suggestion = data.generalQuestion || data.offTopic ? null : makePersonSuggestion(trimmed, data.context.recipient);
+      setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, content: final.message ?? "", results: final.results ?? [], needsFollowUp: final.needsFollowUp, generalQuestion: data.generalQuestion, personSuggestion: suggestion ?? undefined, loading: false } : m)));
       setLoading(false);
       focusInput();
+      // Someone already saved: with auto-update on, fold in what's new right
+      // away (the card then offers Undo) instead of asking each time.
+      if (suggestion?.mode === "update" && user && getAutoUpdatePeople()) void applyPersonUpdate(replyId, suggestion, true);
     } catch (error) {
       logError(error, "GiftFinderChat.sendMessage", { query: trimmed });
       setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, loading: false, content: "I hit a snag while ranking gifts. Try again with recipient, occasion, budget, interests, and avoid-list details." } : m)));
@@ -718,6 +730,83 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
       setLoading(false);
       focusInput();
     }
+  }
+
+  // ---- "Remember this person?" ------------------------------------------
+  function makePersonSuggestion(text: string, who: string | null): PersonSuggestion | null {
+    const candidate = candidateFromMessage(text, who);
+    if (!candidate) return null;
+    // A guest has no saved people to match against: everyone is new to them.
+    const match = matchPerson(candidate, user ? (savedRecipients as SavedPerson[]) : []);
+    if (match.type === "ambiguous") return null;
+    if (match.type === "match") {
+      const diff = diffPerson(match.person, candidate);
+      if (!diff) return null;
+      const key = `update:${match.person.id}:${describeDiff(diff)}`;
+      if (suggestedKeysRef.current.has(key)) return null;
+      suggestedKeysRef.current.add(key);
+      return { mode: "update", candidate, savedId: match.person.id, savedName: match.person.name, diff, state: "idle" };
+    }
+    const key = `new:${(candidate.name ?? candidate.relationship ?? "").toLowerCase()}`;
+    if (suggestedKeysRef.current.has(key)) return null;
+    suggestedKeysRef.current.add(key);
+    return { mode: "new", candidate, state: "idle" };
+  }
+
+  function patchSuggestion(messageId: string, patch: Partial<PersonSuggestion>) {
+    setMessages((prev) => prev.map((m) => (m.id === messageId && m.personSuggestion ? { ...m, personSuggestion: { ...m.personSuggestion, ...patch } } : m)));
+  }
+
+  async function saveNewPerson(messageId: string, candidate: PersonCandidate) {
+    if (!user) {
+      addPendingPerson(candidate);
+      patchSuggestion(messageId, { candidate, state: "saved", pending: true, savedName: displayName(candidate) });
+      return;
+    }
+    patchSuggestion(messageId, { candidate, state: "saving" });
+    const { data, error } = await saveGiftRecipient(newPersonRecord(candidate, user.id));
+    if (error || !data) {
+      patchSuggestion(messageId, { state: "idle" });
+      toast.error("Couldn't save that. Try again.");
+      return;
+    }
+    const person = data as SavedRecipient;
+    setSavedRecipients((prev) => [...prev, person]);
+    // Already confirmed: the next message about them shouldn't ask "still accurate?".
+    confirmedRecipientIdsRef.current.add(person.id);
+    activeRecipientRef.current = person;
+    patchSuggestion(messageId, { state: "saved", savedName: person.name });
+    trackUserEvent("gift_ai_person_saved", { interests: candidate.interests.length, hasBudget: Boolean(candidate.budgetCents) });
+    window.dispatchEvent(new CustomEvent("givit:buddy-celebrate"));
+  }
+
+  async function applyPersonUpdate(messageId: string, suggestion: PersonSuggestion, auto = false) {
+    if (!user || !suggestion.savedId || !suggestion.diff) return;
+    const person = savedRecipients.find((r) => r.id === suggestion.savedId);
+    if (!person) return;
+    const patch = applyDiff(person as SavedPerson, suggestion.diff);
+    const previous = Object.fromEntries(Object.keys(patch).map((k) => [k, (person as Record<string, unknown>)[k] ?? null]));
+    patchSuggestion(messageId, { state: "saving" });
+    const { error } = await saveGiftRecipient({ id: person.id, user_id: user.id, name: person.name, ...patch });
+    if (error) {
+      patchSuggestion(messageId, { state: "idle" });
+      if (!auto) toast.error("Couldn't update that. Try again.");
+      return;
+    }
+    setSavedRecipients((prev) => prev.map((r) => (r.id === person.id ? { ...r, ...patch } as SavedRecipient : r)));
+    patchSuggestion(messageId, { state: "saved", auto, previous });
+    trackUserEvent("gift_ai_person_updated", { auto });
+    window.dispatchEvent(new CustomEvent("givit:buddy-celebrate"));
+  }
+
+  async function undoPersonUpdate(messageId: string, suggestion: PersonSuggestion) {
+    if (!user || !suggestion.savedId || !suggestion.previous) return;
+    const person = savedRecipients.find((r) => r.id === suggestion.savedId);
+    if (!person) return;
+    const { error } = await saveGiftRecipient({ id: person.id, user_id: user.id, name: person.name, ...suggestion.previous });
+    if (error) { toast.error("Couldn't undo that. Try again."); return; }
+    setSavedRecipients((prev) => prev.map((r) => (r.id === person.id ? { ...r, ...suggestion.previous } as SavedRecipient : r)));
+    patchSuggestion(messageId, { undone: true });
   }
 
   function confirmRecipientAndSearch(confirm: NonNullable<Message["confirmRecipient"]>) {
@@ -905,6 +994,16 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
                         <button type="button" onClick={() => handleFeedback(msg.results ?? [], false)} className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1 font-semibold text-muted-foreground transition hover:bg-muted/70"><ThumbsDown className="h-3.5 w-3.5" /> Not yet</button>
                       </div>
                     </div>
+                  )}
+                  {msg.personSuggestion && (
+                    <PersonSuggestionCard
+                      suggestion={msg.personSuggestion}
+                      isGuest={!user}
+                      onSaveNew={(c) => void saveNewPerson(msg.id, c)}
+                      onApplyUpdate={() => void applyPersonUpdate(msg.id, msg.personSuggestion!)}
+                      onDismiss={() => patchSuggestion(msg.id, { state: "dismissed" })}
+                      onUndo={() => void undoPersonUpdate(msg.id, msg.personSuggestion!)}
+                    />
                   )}
                   {msg.batch && (
                     <div className="flex flex-col gap-1">
