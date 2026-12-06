@@ -22,7 +22,7 @@ export function MembershipSection({ tone = "app" }: { tone?: "dark" | "app" }) {
   const dark = tone === "dark";
   // A guest can't check out, so they go through signup first and land on
   // the membership card afterwards.
-  const href = user ? "/account#membership" : "/signup?next=/account";
+  const href = "/membership";
 
   return (
     <section id="membership" className={dark ? "relative bg-black px-6 py-24 text-white" : "container py-10 md:py-14"}>
@@ -51,7 +51,7 @@ export function MembershipSection({ tone = "app" }: { tone?: "dark" | "app" }) {
                 href={href}
                 className="inline-flex h-11 items-center gap-2 rounded-full givit-gradient px-6 text-sm font-bold text-white givit-glow transition-transform hover:-translate-y-0.5 hover:brightness-110"
               >
-                Become a Member <ArrowRight className="h-4 w-4" />
+                Get Gold <ArrowRight className="h-4 w-4" />
               </Link>
               <p className={`text-sm ${dark ? "text-white/70" : "text-foreground"}`}>
                 <span className="text-2xl font-semibold">{MEMBERSHIP_PRICE_LABEL}</span>

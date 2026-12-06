@@ -245,7 +245,7 @@ export function BetaFeedbackWidget({ betaMode = false }: { betaMode?: boolean })
           if (!open) dismissNudge();
           setOpen((v) => !v);
         }}
-        aria-label="Leave beta feedback"
+        aria-label="Leave feedback"
         className="flex h-12 w-12 items-center justify-center rounded-full givit-gradient text-white shadow-lg givit-glow transition hover:brightness-110"
       >
         {open ? <X className="h-5 w-5" /> : <MessageSquarePlus className="h-5 w-5" />}

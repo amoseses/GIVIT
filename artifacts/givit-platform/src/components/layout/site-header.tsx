@@ -66,21 +66,21 @@ export function SiteHeader() {
             {MEMBERSHIP_ENABLED ? (
               isActiveMember(profile?.membership_status) ? (
                 <Link
-                  href="/account#membership"
-                  title="You're a GIVIT Member"
+                  href="/membership"
+                  title="You're a GIVIT Gold member"
                   className="flex h-8 items-center gap-1 rounded-md bg-gradient-to-br from-amber-300 to-amber-500 px-2.5 text-xs font-bold text-black shadow-sm shadow-amber-500/30"
                 >
                   <Crown className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Member</span>
+                  <span className="hidden sm:inline">Gold</span>
                 </Link>
               ) : (
                 <Link
-                  href={user ? "/account#membership" : "/signup?next=/account"}
-                  title={`GIVIT Member: ${MEMBERSHIP_PRICE_LABEL}/mo`}
+                  href="/membership"
+                  title={`GIVIT Gold: ${MEMBERSHIP_PRICE_LABEL}/mo`}
                   className="flex h-8 items-center gap-1 rounded-md border border-givit-ember/50 px-2.5 text-xs font-semibold text-givit-ember transition-colors hover:bg-givit-ember/10"
                 >
                   <Crown className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Join</span>
+                  <span className="hidden sm:inline">Get Gold</span>
                 </Link>
               )
             ) : null}

@@ -33,14 +33,13 @@ export type CreditPackId = (typeof CREDIT_PACKS)[number]["id"];
 // $6.99/mo for 40 credits, ~28% cheaper per credit than the best
 // one-time pack -- see that file's comment for the full reasoning.
 export const MEMBERSHIP_TIERS = [
-  { id: "member", label: "GIVIT Member", priceCents: 699, monthlyCredits: 40 },
+  { id: "member", label: "GIVIT Gold", priceCents: 699, monthlyCredits: 40 },
 ] as const;
 export type MembershipTierId = (typeof MEMBERSHIP_TIERS)[number]["id"];
-// Still behind VITE_ENABLE_MEMBERSHIP=true. The whole path is built --
-// checkout, activation on the redirect back (account.tsx calls
-// syncMembership()), monthly credits -- but no real subscription has been
-// run end to end yet. Turn it on after one test purchase works.
-export const MEMBERSHIP_ENABLED = false; // Membership checkout is intentionally disabled during the free beta.
+// Gold is on: checkout, activation on the redirect back (account.tsx calls
+// syncMembership()) and the monthly credit grant are all live. Gift AI itself
+// stays free (see spendCredit); Gold's value is seeing the cheaper pick.
+export const MEMBERSHIP_ENABLED = true;
 export const MEMBERSHIP_PRICE_LABEL = `$${(MEMBERSHIP_TIERS[0].priceCents / 100).toFixed(2)}`;
 // What the same credits cost bought as the best one-time pack -- the
 // honest basis for the "save N%" line, derived rather than hard-coded so
@@ -51,9 +50,9 @@ export const MEMBERSHIP_SAVINGS_PERCENT = Math.round(
 );
 export const MEMBERSHIP_PERKS = [
   "See the cheaper pick behind every savings tag GIVIT finds",
-  `${MEMBERSHIP_TIERS[0].monthlyCredits} credits every month, added automatically`,
-  `${MEMBERSHIP_SAVINGS_PERCENT}% cheaper per credit than buying packs`,
-  "Cancel any time, and credits you have stay yours",
+  "Gift AI stays free for everyone, Gold or not",
+  `${MEMBERSHIP_TIERS[0].monthlyCredits} credits every month for extras, added automatically`,
+  "Cancel any time. No ads, no brand deals in rankings",
 ] as const;
 export function isActiveMember(status: string | null | undefined) {
   return status === "active" || status === "trialing";
@@ -99,8 +98,9 @@ export async function getCreditStatus(): Promise<CreditStatus | null> {
 // then fails, and never gets the AI output for free because the spend
 // check happened too late.
 export async function spendCredit(_reason: "gift_ai_chat" | "secret_santa_match" | "autogift_purchase", _amount: number, _referenceId?: string): Promise<SpendResult> {
-  // Temporary free-beta mode: all AI recommendations and assisted features
-  // are available without credits. No Stripe charge or credit ledger write.
+  // Gift AI and its assisted features are free for everyone, so nothing is
+  // charged here and no credit ledger row is written. Membership is what
+  // unlocks the cheaper picks (see components/gift/savings.tsx).
   return { ok: true, usedFree: true, balance: 0 };
 }
 

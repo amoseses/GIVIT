@@ -40,8 +40,8 @@ export function MembershipTopBanner() {
           <span>
             <span className="font-semibold">{tier.label}</span>: ${(tier.priceCents / 100).toFixed(2)}/mo. See the cheaper pick on every gift GIVIT finds.
           </span>
-          <Link href={user ? "/account#membership" : "/signup?next=/account"} className="font-semibold text-givit-ember underline-offset-2 hover:underline">
-            Join now
+          <Link href="/membership" className="font-semibold text-givit-ember underline-offset-2 hover:underline">
+            See Gold
           </Link>
         </p>
         <button type="button" onClick={dismiss} aria-label="Dismiss" className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-black/5 hover:text-foreground">

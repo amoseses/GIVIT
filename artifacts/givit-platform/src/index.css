@@ -590,3 +590,7 @@ html, body {
 @keyframes tag-flow { 0%, 100% { transform: rotate(-5deg) scaleX(1); } 50% { transform: rotate(6deg) scaleX(1.08) translateY(-1px); } }
 @keyframes tag-cheerL { 0%, 100% { transform: rotate(-140deg); } 50% { transform: rotate(-115deg); } }
 @keyframes tag-cheerR { 0%, 100% { transform: rotate(140deg); } 50% { transform: rotate(115deg); } }
+.gold-spark { position: absolute; left: 0; top: 0; height: 6px; width: 6px; margin: -3px; border-radius: 9999px; background: #ffd166; box-shadow: 0 0 8px #ffd166; opacity: 0; animation: gold-spark 900ms ease-out forwards; }
+@keyframes gold-spark { 0% { opacity: 1; transform: rotate(var(--a)) translateX(10px) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(54px) scale(0.2); } }
+@keyframes gold-hop { 0% { transform: translateY(14px); } 45% { transform: translateY(-20px); } 100% { transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .gold-spark { display: none; } }

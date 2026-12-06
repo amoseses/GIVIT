@@ -17,6 +17,7 @@ import { uploadFileToS3 } from "@/lib/upload";
 import { getCohort } from "@/lib/data/gifting-cohorts";
 import { GiftingQuizModal, COHORT_ICONS } from "@/components/personalization/gifting-quiz-modal";
 import { AccountLayout, type AccountNavItem, type AccountQuickLink } from "@/components/account/account-layout";
+import { celebrateBuddy } from "@/components/buddy/buddy-events";
 import { AccountSection, Field, eyebrowClass, focusRingClass, iconButtonClass, inputClass, primaryButtonClass, quietActionClass, secondaryButtonClass, textLinkClass } from "@/components/account/account-ui";
 import { CREDIT_PACKS, CREDITS_CHANGED_EVENT, confirmCreditPurchase, getCreditStatus, startCreditCheckout, startMembershipCheckout, syncMembership, isActiveMember, MEMBERSHIP_TIERS, MEMBERSHIP_ENABLED, MEMBERSHIP_PERKS, MEMBERSHIP_PRICE_LABEL, type CreditPackId, type CreditStatus } from "@/lib/credits/credits";
 
@@ -340,7 +341,8 @@ export default function AccountPage() {
             result = await syncMembership();
           }
           if (isActiveMember(result?.status)) {
-            setAccountNotice(`Welcome, GIVIT Member! Your ${MEMBERSHIP_TIERS[0].monthlyCredits} credits for this month are in your balance.`);
+            setAccountNotice(`Welcome to Gold! Your ${MEMBERSHIP_TIERS[0].monthlyCredits} credits for this month are in your balance.`);
+            celebrateBuddy();
             refresh();
           } else {
             setAccountNotice("Your payment went through, but the membership isn't showing as active yet. Refresh this page in a minute. If it still isn't active, contact us and we'll sort it out.");
@@ -642,7 +644,7 @@ export default function AccountPage() {
               <div>
                 <p className="flex items-center gap-2.5 font-medium text-givit-ink">
                   <span aria-hidden="true" className="h-2 w-2 rounded-full bg-success" />
-                  You're a GIVIT Member
+                  You're a GIVIT Gold member
                 </p>
                 <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted-foreground">
                   {MEMBERSHIP_TIERS[0].monthlyCredits} credits land in your balance every month, automatically. To cancel or change your card, contact us and we'll take care of it.
@@ -670,7 +672,7 @@ export default function AccountPage() {
                   onClick={() => void handleStartMembership()}
                   className={`mt-7 ${primaryButtonClass}`}
                 >
-                  {startingMembership ? "Opening checkout..." : "Become a Member"}
+                  {startingMembership ? "Opening checkout..." : "Get Gold"}
                 </Button>
               </div>
             )}

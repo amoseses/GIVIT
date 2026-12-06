@@ -127,8 +127,8 @@ export function pickBuddyLine(ctx: LineContext): BuddyLine | null {
   if (ctx.path === "/wishlist") {
     const line = fresh({
       id: "wishlist-watch",
-      text: "I can watch these for price drops.",
-      action: { label: "How?", href: "/membership" },
+      text: "Tell me who these are for and I'll help you narrow them down.",
+      action: { label: "Ask Tag", open: {} },
     });
     if (line) return line;
   }

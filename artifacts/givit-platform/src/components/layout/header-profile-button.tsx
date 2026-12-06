@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { updateProfile } from "@/lib/supabase/db";
 import { getCohort } from "@/lib/data/gifting-cohorts";
 import { AUTOGIFT_VISIBLE } from "@/lib/flags";
+import { MEMBERSHIP_ENABLED, isActiveMember } from "@/lib/credits/credits";
 import { useProfileCompletion, type CompletionStep } from "@/lib/hooks/use-profile-completion";
 import { GiftingQuizModal } from "@/components/personalization/gifting-quiz-modal";
 import {
@@ -33,7 +34,7 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 export function HeaderProfileButton({ loggedIn, email, displayName, role, avatarUrl: realAvatarUrl }: Props) {
   const [, navigate] = useLocation();
-  const { user, refresh } = useAuth();
+  const { user, profile, refresh } = useAuth();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme !== "light";
   const iconClass = isDark ? "text-white hover:bg-white/10" : "text-givit-ink hover:bg-black/5";
@@ -249,6 +250,7 @@ export function HeaderProfileButton({ loggedIn, email, displayName, role, avatar
 
             <DropdownMenuItem onClick={() => go("/account")}>Account</DropdownMenuItem>
             <DropdownMenuItem onClick={() => go("/wishlist")}>Wishlist</DropdownMenuItem>
+            {MEMBERSHIP_ENABLED && <DropdownMenuItem onClick={() => go("/membership")}>{isActiveMember(profile?.membership_status) ? "Gold membership" : "Get Gold"}</DropdownMenuItem>}
             {isAdmin ? (
               <>
                 <DropdownMenuSeparator />
