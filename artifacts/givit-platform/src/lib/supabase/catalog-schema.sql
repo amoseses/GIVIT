@@ -9,6 +9,11 @@
 
 create extension if not exists pg_trgm;
 
+-- array_to_string is only STABLE, and a generated column needs IMMUTABLE.
+-- For text[] it is safe to declare it so.
+create or replace function public.catalog_tags_text(t text[]) returns text
+  language sql immutable parallel safe as $$ select array_to_string(t, ' ') $$;
+
 create table if not exists public.catalog_items (
   id            bigint generated always as identity primary key,
   source        text not null,                 -- 'etsy' | 'feed:<name>' | 'ebay' | ...
@@ -30,7 +35,7 @@ create table if not exists public.catalog_items (
   created_at    timestamptz not null default now(),
   search        tsvector generated always as (
     setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
-    setweight(to_tsvector('english', coalesce(retailer, '') || ' ' || coalesce(category, '') || ' ' || coalesce(array_to_string(tags, ' '), '')), 'B')
+    setweight(to_tsvector('english', coalesce(retailer, '') || ' ' || coalesce(category, '') || ' ' || coalesce(public.catalog_tags_text(tags), '')), 'B')
   ) stored,
   unique (source, source_id)
 );
