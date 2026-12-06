@@ -7,7 +7,7 @@ import { animate, useMotionValue, type AnimationPlaybackControls } from "framer-
 // transform (x / y / rotate / scaleY) that runs on the compositor; between
 // moves a single timeout is pending. Everything pauses while the tab is hidden.
 
-export type BrainAction = "idle" | "walk" | "hop" | "somersault" | "dash" | "peek" | "celebrate";
+export type BrainAction = "idle" | "walk" | "hop" | "somersault" | "dash" | "peek" | "celebrate" | "dance" | "carried" | "fall";
 
 export type BrainOptions = {
   size: number;
@@ -17,6 +17,8 @@ export type BrainOptions = {
   canRoam: boolean;
   /** Reduced motion: no hops, no flips, nothing that travels. */
   still: boolean;
+  /** Flips, dances and bounces allowed in place (motion allowed, not quiet), even where roaming is not (phones). */
+  playful: boolean;
   /** Hold position: the panel is open, or a bubble is being read. */
   hold: boolean;
   /** Sit at this x instead of the dock (on the panel's top edge). */
@@ -46,8 +48,10 @@ export function useBuddyBrain(opts: BrainOptions) {
   const y = useMotionValue(0);
   const rotate = useMotionValue(0);
   const scaleY = useMotionValue(1);
+  // How far a person has carried Tag above the ground. Falls back to 0 on drop.
+  const lift = useMotionValue(0);
 
-  const [action, setAction] = useState<BrainAction>("idle");
+  const [action, setActionRaw] = useState<BrainAction>("idle");
   const [facing, setFacing] = useState<"left" | "right">("left");
   const [asleep, setAsleep] = useState(false);
   const [look, setLook] = useState({ x: 0, y: 0 });
@@ -66,6 +70,15 @@ export function useBuddyBrain(opts: BrainOptions) {
   const lastLookAt = useRef(0);
   const asleepRef = useRef(false);
   asleepRef.current = asleep;
+  // Picking Tag up cancels whatever he was doing. `epoch` lets a move that was
+  // mid-flight notice it was interrupted; `locked` keeps stale moves from
+  // changing his pose until he has been put down and has landed.
+  const epoch = useRef(0);
+  const locked = useRef(false);
+  const lastGreetAt = useRef(0);
+  const tiltTimer = useRef(0);
+  const greetFnRef = useRef<() => void>(() => {});
+  const setAction = (a: BrainAction) => { if (!locked.current) setActionRaw(a); };
 
   const dockX = () => Math.max(EDGE_PAD, window.innerWidth - o.current.size - o.current.dockInset);
   const minX = () => EDGE_PAD;
@@ -146,7 +159,7 @@ export function useBuddyBrain(opts: BrainOptions) {
   // ---- sleep -------------------------------------------------------------
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (document.hidden || busy.current || o.current.hold) return;
+      if (document.hidden || busy.current || locked.current || o.current.hold) return;
       if (Date.now() - lastActivity.current > SLEEP_AFTER_MS && !asleepRef.current) setAsleep(true);
     }, 5000);
     return () => window.clearInterval(id);
@@ -164,15 +177,59 @@ export function useBuddyBrain(opts: BrainOptions) {
       const cy = rect.top + rect.height / 2;
       return Math.hypot(pointer.current.x - cx, pointer.current.y - cy) < NEAR_CURSOR_PX;
     };
+    const greetRef = greetFnRef;
     const blocked = () =>
-      document.hidden || busy.current || asleepRef.current || o.current.hold ||
+      document.hidden || busy.current || locked.current || asleepRef.current || o.current.hold ||
       typingSomewhere() || modalOpen() || Date.now() < fastScrollUntil.current || nearCursor();
+
+    // A small squash on landing: the whole point of every move below.
+    const land = (depth = 0.82) => { track(animate(scaleY, [1, depth, 1.05, 1], { duration: 0.32, times: [0, 0.3, 0.65, 1] })); };
 
     async function hop() {
       busy.current = true;
+      const e = epoch.current;
       setAction("hop");
-      await track(animate(y, [0, -16, 0], { duration: 0.45, ease: "easeOut" })).finished.catch(() => {});
+      track(animate(scaleY, [1, 1.1, 1, 0.84, 1], { duration: 0.46, times: [0, 0.25, 0.6, 0.85, 1] }));
+      await track(animate(y, [0, -18, 0], { duration: 0.46, ease: "easeOut" })).finished.catch(() => {});
+      if (e !== epoch.current) return;
       setAction("idle");
+      busy.current = false;
+    }
+
+    // Three bounces, getting smaller.
+    async function bounce() {
+      busy.current = true;
+      const e = epoch.current;
+      setAction("hop");
+      track(animate(scaleY, [1, 1.08, 0.82, 1.04, 0.9, 1.02, 0.95, 1], { duration: 1, times: [0, 0.14, 0.3, 0.42, 0.6, 0.72, 0.88, 1] }));
+      await track(animate(y, [0, -26, 0, -16, 0, -8, 0], { duration: 1, ease: "easeOut" })).finished.catch(() => {});
+      if (e !== epoch.current) return;
+      setAction("idle");
+      busy.current = false;
+    }
+
+    // A little wiggle with hops, arms up.
+    async function dance() {
+      busy.current = true;
+      const e = epoch.current;
+      setAction("dance");
+      track(animate(rotate, [0, -11, 11, -11, 11, -7, 7, 0], { duration: 1.3, ease: "easeInOut" }));
+      await track(animate(y, [0, -12, 0, -12, 0, -12, 0, -9, 0], { duration: 1.3, ease: "easeOut" })).finished.catch(() => {});
+      if (e !== epoch.current) return;
+      rotate.set(0);
+      land(0.9);
+      setAction("idle");
+      busy.current = false;
+    }
+
+    // A quick hello when the cursor arrives.
+    async function greet() {
+      busy.current = true;
+      const e = epoch.current;
+      track(animate(rotate, [0, -9, 8, -4, 0], { duration: 0.55, ease: "easeInOut" }));
+      await track(animate(y, [0, -10, 0], { duration: 0.4, ease: "easeOut" })).finished.catch(() => {});
+      if (e !== epoch.current) return;
+      rotate.set(0);
       busy.current = false;
     }
 
@@ -180,9 +237,15 @@ export function useBuddyBrain(opts: BrainOptions) {
       const from = x.get();
       if (Math.abs(target - from) < 24) return;
       busy.current = true;
+      const e = epoch.current;
       setFacing(target > from ? "right" : "left");
       setAction(speed > 200 ? "dash" : "walk");
+      // A little skip in his step while he walks.
+      const bob = speed <= 200 && !o.current.still ? track(animate(y, [0, -5, 0], { duration: 0.36, repeat: Infinity, ease: "easeOut" })) : null;
       await track(animate(x, target, { duration: Math.abs(target - from) / speed, ease: "linear" })).finished.catch(() => {});
+      if (e !== epoch.current) return;
+      bob?.stop();
+      y.set(0);
       setAction("idle");
       busy.current = false;
     }
@@ -190,57 +253,101 @@ export function useBuddyBrain(opts: BrainOptions) {
     async function dash() {
       const from = x.get();
       const target = from > (minX() + maxX()) / 2 ? minX() : maxX();
-      if (!o.current.still) track(animate(y, [0, -18, 0, -18, 0], { duration: 0.9, ease: "easeInOut" }));
+      if (!o.current.still) track(animate(y, [0, -20, 0, -20, 0, -20, 0], { duration: 1, ease: "easeInOut" }));
       await walkTo(target, 480);
     }
 
+    // A flip in place: crouch, spring up, turn over, land with a squash.
+    // Now and then a double.
     async function somersault() {
       busy.current = true;
+      const e = epoch.current;
       lastFlipAt.current = Date.now();
       setAction("somersault");
       const dir = Math.random() < 0.5 ? 1 : -1;
-      track(animate(y, [0, -34, 0], { duration: 0.7, ease: "easeInOut" }));
-      track(animate(scaleY, [1, 1, 1, 0.82, 1], { duration: 0.7, times: [0, 0.3, 0.8, 0.9, 1] }));
-      await track(animate(rotate, 360 * dir, { duration: 0.7, ease: "easeInOut" })).finished.catch(() => {});
+      const double = Math.random() < 0.25;
+      const t = double ? 1.05 : 0.75;
+      await track(animate(scaleY, [1, 0.76], { duration: 0.14, ease: "easeOut" })).finished.catch(() => {});
+      if (e !== epoch.current) return;
+      track(animate(y, [0, double ? -72 : -50, 0], { duration: t, ease: "easeInOut" }));
+      track(animate(scaleY, [0.76, 1.12, 1, 1, 0.8, 1], { duration: t, times: [0, 0.2, 0.4, 0.8, 0.9, 1] }));
+      await track(animate(rotate, 360 * dir * (double ? 2 : 1), { duration: t, ease: "easeInOut" })).finished.catch(() => {});
+      if (e !== epoch.current) return;
       rotate.set(0);
       setAction("idle");
       busy.current = false;
     }
 
+    // A cartwheel that carries him sideways across the page.
+    async function cartwheel() {
+      const from = x.get();
+      const mid = (minX() + maxX()) / 2;
+      const dir = from > mid ? -1 : 1;
+      const target = Math.min(maxX(), Math.max(minX(), from + dir * rand(140, 260)));
+      if (Math.abs(target - from) < 60) return somersault();
+      busy.current = true;
+      const e = epoch.current;
+      lastFlipAt.current = Date.now();
+      setFacing(dir > 0 ? "right" : "left");
+      setAction("somersault");
+      track(animate(x, target, { duration: 1, ease: "easeInOut" }));
+      track(animate(y, [0, -34, 0], { duration: 1, ease: "easeInOut" }));
+      await track(animate(rotate, 360 * dir, { duration: 1, ease: "easeInOut" })).finished.catch(() => {});
+      if (e !== epoch.current) return;
+      rotate.set(0);
+      land();
+      setAction("idle");
+      busy.current = false;
+    }
+
     async function peek() {
+      const e = epoch.current;
       const from = x.get();
       const left = from < (minX() + maxX()) / 2;
       const hidden = left ? -o.current.size * 0.66 : window.innerWidth - o.current.size * 0.34;
       await walkTo(hidden, 80);
-      if (dead.current) return;
+      if (dead.current || e !== epoch.current) return;
       busy.current = true;
       setAction("peek");
       await wait(rand(3000, 5000));
+      if (dead.current || e !== epoch.current) return;
       busy.current = false;
-      if (dead.current) return;
       await walkTo(Math.min(Math.max(from, minX()), maxX()), 80);
     }
 
     async function step() {
       const now = Date.now();
       const r = o.current;
-      if (r.canRoam && now >= nextBigAt.current) {
-        nextBigAt.current = now + rand(20_000, 45_000);
+      if (now >= nextBigAt.current && (r.canRoam || r.playful)) {
+        nextBigAt.current = now + rand(9_000, 20_000);
         const roll = Math.random();
-        const flipOk = !r.still && now - lastFlipAt.current > 120_000;
-        if (roll < 0.15 && flipOk) return somersault();
-        if (roll < 0.28) return dash();
-        if (roll < 0.42) return peek();
+        const flipOk = !r.still && now - lastFlipAt.current > 20_000;
+        if (!r.canRoam) {
+          // Phones: no travelling, but he still flips and dances where he is.
+          if (roll < 0.4 && flipOk) return somersault();
+          if (roll < 0.7) return dance();
+          return bounce();
+        }
+        if (roll < 0.17 && flipOk) return somersault();
+        if (roll < 0.31 && flipOk) return cartwheel();
+        if (roll < 0.42) return dash();
+        if (roll < 0.5) return peek();
+        if (roll < 0.62 && !r.still) return dance();
         const span = maxX() - minX();
         const target = minX() + Math.random() * span;
         return walkTo(target);
       }
-      if (!r.still) return hop();
+      if (!r.still) return Math.random() < 0.35 ? bounce() : hop();
     }
+
+    greetRef.current = () => {
+      if (blocked() || o.current.still) return;
+      void greet();
+    };
 
     (async () => {
       while (!dead.current) {
-        await wait(rand(7000, 14000));
+        await wait(rand(4500, 9000));
         if (dead.current) break;
         if (blocked()) continue;
         try { await step(); } catch { busy.current = false; setAction("idle"); }
@@ -260,7 +367,7 @@ export function useBuddyBrain(opts: BrainOptions) {
     if (!o.current.still) {
       track(animate(y, [0, -26, 0, -12, 0], { duration: 0.8, ease: "easeOut" }));
     }
-    window.setTimeout(() => { if (!dead.current) setAction((a) => (a === "celebrate" ? "idle" : a)); }, 1800);
+    window.setTimeout(() => { if (!dead.current) setActionRaw((a) => (a === "celebrate" ? "idle" : a)); }, 1800);
   }
 
   /** A small hop in place; used when Tag is opened or catches something. */
@@ -269,10 +376,78 @@ export function useBuddyBrain(opts: BrainOptions) {
     track(animate(y, [0, -12, 0], { duration: 0.32, ease: "easeOut" }));
   }
 
+  /** Cursor arrives: wake him if he was asleep, otherwise say hello (not more than every 6s). */
   function wake() {
     lastActivity.current = Date.now();
-    if (asleepRef.current) setAsleep(false);
+    if (asleepRef.current) { setAsleep(false); return; }
+    if (Date.now() - lastGreetAt.current < 6000) return;
+    lastGreetAt.current = Date.now();
+    greetFnRef.current();
   }
 
-  return { x, y, rotate, scaleY, action, facing, asleep, look, celebrate, acknowledge, wake };
+  // ---- being picked up -----------------------------------------------------
+  /** Someone has hold of him: drop whatever he was doing. */
+  function grab() {
+    epoch.current += 1;
+    locked.current = true;
+    stopAll();
+    window.clearTimeout(tiltTimer.current);
+    busy.current = true;
+    y.set(0);
+    scaleY.set(1);
+    rotate.set(0);
+    lastActivity.current = Date.now();
+    if (asleepRef.current) setAsleep(false);
+    setActionRaw("carried");
+  }
+
+  /** Follow the pointer; he dangles and swings a little with the movement. */
+  function carry(clientX: number, clientY: number) {
+    const s = o.current.size;
+    const h = s * 1.09;
+    const nx = Math.min(Math.max(clientX - s / 2, EDGE_PAD), window.innerWidth - s - EDGE_PAD);
+    const maxLift = Math.max(0, window.innerHeight - 12 - h - 72);
+    const nl = Math.min(Math.max(window.innerHeight - 12 - clientY - 0.65 * h, 0), maxLift);
+    const dx = nx - x.get();
+    if (Math.abs(dx) > 0.5) setFacing(dx > 0 ? "right" : "left");
+    x.set(nx);
+    lift.set(nl);
+    rotate.set(Math.max(-16, Math.min(16, dx * 1.1)));
+    window.clearTimeout(tiltTimer.current);
+    tiltTimer.current = window.setTimeout(() => {
+      track(animate(rotate, 0, { type: "spring", stiffness: 160, damping: 9 }));
+    }, 90);
+  }
+
+  /** Let go: he falls, bounces, and (from high up) turns over on the way down. */
+  async function release() {
+    window.clearTimeout(tiltTimer.current);
+    const e = epoch.current;
+    const still = o.current.still;
+    const h = lift.get();
+    const fall = still || h < 4 ? 0 : Math.min(0.85, 0.2 + Math.sqrt(h) / 36);
+    // Keep him clear of the feedback button in the corner.
+    if (x.get() > maxX()) track(animate(x, maxX(), { duration: Math.max(0.2, fall), ease: "easeOut" }));
+    if (!still && h > 150) {
+      track(animate(rotate, 360 * (Math.random() < 0.5 ? 1 : -1), { duration: fall, ease: "easeIn" }));
+    } else {
+      track(animate(rotate, 0, { type: "spring", stiffness: 200, damping: 12 }));
+    }
+    await track(animate(lift, 0, { duration: fall, ease: "easeIn" })).finished.catch(() => {});
+    if (e !== epoch.current) return;
+    rotate.set(0);
+    if (!still && h >= 4) {
+      track(animate(scaleY, [1, 0.62, 1.1, 0.92, 1], { duration: 0.5, times: [0, 0.2, 0.5, 0.75, 1] }));
+      await track(animate(y, [0, -Math.min(34, 8 + h * 0.1), 0, -6, 0], { duration: 0.6, ease: "easeOut" })).finished.catch(() => {});
+      if (e !== epoch.current) return;
+    }
+    locked.current = false;
+    lastActivity.current = Date.now();
+    setActionRaw("idle");
+    busy.current = false;
+    // Whatever stunt he does next, it starts from where he was put down.
+    nextBigAt.current = Date.now() + rand(6_000, 12_000);
+  }
+
+  return { x, y, rotate, scaleY, lift, grab, carry, release, action, facing, asleep, look, celebrate, acknowledge, wake };
 }

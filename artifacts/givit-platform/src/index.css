@@ -594,3 +594,10 @@ html, body {
 @keyframes gold-spark { 0% { opacity: 1; transform: rotate(var(--a)) translateX(10px) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(54px) scale(0.2); } }
 @keyframes gold-hop { 0% { transform: translateY(14px); } 45% { transform: translateY(-20px); } 100% { transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .gold-spark { display: none; } }
+
+/* Tag held in the air: legs dangle, arms up. */
+.tag-catch .tag-legL { animation: tag-dangle 650ms ease-in-out infinite; }
+.tag-catch .tag-legR { animation: tag-dangle 650ms ease-in-out infinite reverse; }
+.tag-catch .tag-armL { animation: tag-cheerL 420ms ease-in-out infinite; }
+.tag-catch .tag-armR { animation: tag-cheerR 420ms ease-in-out infinite; }
+@keyframes tag-dangle { 0%, 100% { transform: rotate(10deg); } 50% { transform: rotate(-10deg); } }

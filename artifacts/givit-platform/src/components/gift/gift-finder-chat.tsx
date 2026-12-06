@@ -5,11 +5,12 @@ import { Lock } from "lucide-react";
 import { lowestPriceId, savingsPercent, unlockHref, useMemberLock } from "@/components/gift/savings";
 import { Link } from "wouter";
 import { WishlistButton } from "@/components/product/wishlist-button";
-import { recommendGifts, toGiftResult, EMPTY_CONTEXT, type GiftRecommendResult, type ParsedContext } from "@/lib/gift-recommend";
+import { recommendGifts, toGiftResult, EMPTY_CONTEXT, RECIPIENT_KEYWORDS, type GiftRecommendResult, type ParsedContext } from "@/lib/gift-recommend";
 import { fetchAllProducts, getAllMarketplaceProducts, type MarketplaceProduct } from "@/lib/data/data-layer";
 import { personalizeChatResponse, personalizeFollowUpMessage, personalizeGeneralQuestion, personalizeCompare } from "@/lib/ai/gift-chat-personalize";
 import { readLearningProfile, applyFeedback as applyLearningFeedback } from "@/lib/gift-learning";
 import { productPhotoFallback } from "@/lib/product-photo";
+import { buildThemeBlock, detectTheme, findThemeResults, themeMessage, type ThemeBlock } from "@/lib/gift-theme";
 import { logError, trackUserEvent } from "@/lib/monitoring";
 import { useAuth } from "@/lib/auth/use-auth";
 import { getGiftOccasions, getGiftRecipients, saveGiftRecipient } from "@/lib/supabase/db";
@@ -40,6 +41,7 @@ type Message = {
   compare?: { a: GiftResult; b: GiftResult; winner: "a" | "b" | "tie" };
   cta?: { label: string; href: string };
   personSuggestion?: PersonSuggestion;
+  themeBlock?: ThemeBlock;
 };
 
 const GREETING_PANEL: Message = {
@@ -820,6 +822,25 @@ export function GiftFinderChat({ initialQuery, variant = "page", initialPersonId
       const data = recommendGifts(queryForScoring, profile, 5, recommendOptions);
       contextRef.current = data.context;
 
+      // A specific team, fandom or school ("Eagles Super Bowl win for my dad")
+      // is the point of the request: only show things actually about it, and
+      // say so plainly when we have none, instead of the usual generic picks.
+      const theme = data.generalQuestion || data.offTopic ? null : detectTheme(trimmed);
+      if (theme) {
+        const themed = await findThemeResults(theme, catalogRef.current ?? [], {
+          budget: data.context.budget,
+          excludeIds: new Set(excludeIds.concat(Array.from(shownIdsRef.current))),
+          limit: 5,
+        });
+        themed.forEach((r) => shownIdsRef.current.add(r.id));
+        trackUserEvent("ai_recommendation_generated", { queryLength: trimmed.length, resultCount: themed.length, tags: [theme.label] });
+        const block = buildThemeBlock(theme);
+        setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, content: themeMessage(theme, RECIPIENT_KEYWORDS.find((k) => new RegExp("\\b" + k + "\\b", "i").test(trimmed)) ?? null, themed.length), results: themed, needsFollowUp: false, themeBlock: block, loading: false } : m)));
+        setLoading(false);
+        focusInput();
+        return;
+      }
+
       // Personalize before ever rendering results, not after — showing the
       // plain deterministic set and then silently swapping it a moment
       // later (once the AI call resolves) reads as the AI generating
@@ -1257,7 +1278,31 @@ export function GiftFinderChat({ initialQuery, variant = "page", initialPersonId
                       searched yet, still asking for more detail" — the
                       latter already has its own message bubble above and
                       showing this too just reads as a broken second reply. */}
-                  {msg.results && msg.results.length === 0 && !msg.needsFollowUp && !msg.generalQuestion && (
+                  {msg.themeBlock && (
+                    <div className="flex max-w-[85%] flex-col gap-3 rounded-2xl border border-border/60 bg-card/60 p-3.5">
+                      <div>
+                        <p className="text-xs font-semibold text-foreground">Ideas for {msg.themeBlock.title}</p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {msg.themeBlock.ideas.map((idea) => (
+                            <a key={idea.label} href={idea.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-border/60 px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-givit-ember/60 hover:text-givit-ember">
+                              {idea.label} <ExternalLink className="h-3 w-3" />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-xs font-semibold text-foreground">Search it at</p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {msg.themeBlock.stores.map((store) => (
+                            <a key={store.label} href={store.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full bg-muted/60 px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted">
+                              {store.label} <ExternalLink className="h-3 w-3" />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {msg.results && msg.results.length === 0 && !msg.needsFollowUp && !msg.generalQuestion && !msg.themeBlock && (
                     <div className="rounded-xl bg-givit-sand/60 p-4 text-sm text-muted-foreground">
                       No exact matches found. Try different keywords or <Link href="/products" className="givit-link font-medium">shop the marketplace</Link>.
                     </div>

@@ -98,6 +98,7 @@ export default function Buddy() {
     dockInset: DOCK_INSET,
     canRoam,
     still: reduced,
+    playful: !reduced && !quiet,
     hold: panelOpen || Boolean(line) || menu,
     perchX,
     rootRef,
@@ -109,15 +110,19 @@ export default function Buddy() {
   // The motion values drive plain elements directly: no motion components,
   // so none of framer-motion's renderer ships with Tag.
   const innerRef = useRef<HTMLDivElement>(null);
+  const squashRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const apply = () => {
       const root = rootRef.current;
       const inner = innerRef.current;
-      if (root) root.style.transform = `translate3d(${brain.x.get()}px, ${brain.y.get() - Math.max(footerLift.get(), panelLift.get())}px, 0)`;
-      if (inner) inner.style.transform = `rotate(${brain.rotate.get()}deg) scaleY(${brain.scaleY.get()})`;
+      const squash = squashRef.current;
+      if (root) root.style.transform = `translate3d(${brain.x.get()}px, ${brain.y.get() - Math.max(footerLift.get(), panelLift.get()) - brain.lift.get()}px, 0)`;
+      // Turns over around his middle; squashes against his feet.
+      if (inner) inner.style.transform = `rotate(${brain.rotate.get()}deg)`;
+      if (squash) squash.style.transform = `scaleY(${brain.scaleY.get()})`;
     };
     apply();
-    const stops = [brain.x, brain.y, brain.rotate, brain.scaleY, footerLift, panelLift].map((mv) => mv.on("change", apply));
+    const stops = [brain.x, brain.y, brain.rotate, brain.scaleY, brain.lift, footerLift, panelLift].map((mv) => mv.on("change", apply));
     return () => stops.forEach((off) => off());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hidden]);
@@ -244,6 +249,43 @@ export default function Buddy() {
   };
   const endPress = () => window.clearTimeout(pressTimer.current);
 
+  // ---- picking Tag up and carrying him around ------------------------------------
+  // Press and drag anywhere on the page; let go and he falls back to the ground
+  // where you left him. A plain click still opens him, and holding without
+  // moving still opens the menu.
+  const drag = useRef({ id: -1, startX: 0, startY: 0, active: false });
+  const justDragged = useRef(false);
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || panelOpen) { startPress(); return; }
+    drag.current = { id: e.pointerId, startX: e.clientX, startY: e.clientY, active: false };
+    startPress();
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (d.id !== e.pointerId) return;
+    if (!d.active) {
+      if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 6) return;
+      d.active = true;
+      endPress();
+      try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      setLine(null);
+      setMenu(false);
+      brain.grab();
+    }
+    brain.carry(e.clientX, e.clientY);
+  };
+  const finishPointer = (e: React.PointerEvent) => {
+    endPress();
+    const d = drag.current;
+    if (d.id !== e.pointerId) return;
+    drag.current = { id: -1, startX: 0, startY: 0, active: false };
+    if (d.active) {
+      justDragged.current = true;
+      window.setTimeout(() => { justDragged.current = false; }, 80);
+      void brain.release();
+    }
+  };
+
   // ---- drag a product onto Tag ---------------------------------------------------
   const acceptsDrag = (e: React.DragEvent) => !isMobile && Array.from(e.dataTransfer.types).includes(PRODUCT_DRAG_TYPE);
   const onDrop = (e: React.DragEvent) => {
@@ -259,8 +301,8 @@ export default function Buddy() {
   // ---- mood ----------------------------------------------------------------------
   const mood: TagMood = useMemo(() => {
     if (brain.asleep && !panelOpen) return "sleep";
-    if (catching) return "catch";
-    if (brain.action === "celebrate") return "celebrate";
+    if (catching || brain.action === "carried" || brain.action === "fall") return "catch";
+    if (brain.action === "celebrate" || brain.action === "dance") return "celebrate";
     if (thinking) return "think";
     if (line) return "talk";
     if (brain.action === "walk" || brain.action === "dash") return "walk";
@@ -305,27 +347,30 @@ export default function Buddy() {
           </div>
         )}
 
-        <div ref={innerRef} style={{ transformOrigin: "50% 100%" }}>
+        <div ref={innerRef} style={{ transformOrigin: "50% 58%" }}>
+        <div ref={squashRef} style={{ transformOrigin: "50% 100%" }}>
           <button
             type="button"
             aria-label="Open GIVIT gift assistant"
             aria-expanded={panelOpen}
-            onClick={() => { if (longPressed.current) { longPressed.current = false; return; } if (panelOpen) close(); else open({}); }}
+            onClick={() => { if (justDragged.current) return; if (longPressed.current) { longPressed.current = false; return; } if (panelOpen) close(); else open({}); }}
             onContextMenu={(e) => { e.preventDefault(); setMenu((v) => !v); }}
-            onPointerDown={startPress}
-            onPointerUp={endPress}
-            onPointerLeave={endPress}
-            onPointerCancel={endPress}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={finishPointer}
+            onPointerCancel={finishPointer}
+            onLostPointerCapture={finishPointer}
             onMouseEnter={brain.wake}
             onDragEnter={(e) => { if (acceptsDrag(e)) { e.preventDefault(); setCatching(true); } }}
             onDragOver={(e) => { if (acceptsDrag(e)) e.preventDefault(); }}
             onDragLeave={() => setCatching(false)}
             onDrop={onDrop}
-            className="relative -m-3 block cursor-pointer touch-manipulation select-none rounded-2xl p-3 outline-none focus-visible:ring-2 focus-visible:ring-givit-ember focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="relative -m-3 block cursor-grab touch-none select-none active:cursor-grabbing rounded-2xl p-3 outline-none focus-visible:ring-2 focus-visible:ring-givit-ember focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             style={{ width: size + 24 }}
           >
             <BuddyCharacter mood={mood} outfit={season.tagOutfit} facing={brain.facing} look={brain.look} size={size} />
           </button>
+        </div>
         </div>
       </div>
 
