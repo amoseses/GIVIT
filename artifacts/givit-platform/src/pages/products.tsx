@@ -25,6 +25,7 @@ import { TrendingRail } from "@/components/product/trending-rail";
 import { GiftCosmos } from "@/components/ui/gift-cosmos";
 import { useSearchParams } from "@/lib/hooks/use-search-params";
 import { useAuth } from "@/lib/auth/use-auth";
+import { useSeason, seasonRank } from "@/lib/season";
 import { getGiftRecipients } from "@/lib/supabase/db";
 import { formatMoney } from "@/lib/format";
 import { initials } from "@/lib/utils";
@@ -238,6 +239,7 @@ function MarketplaceFilters({ q, categorySlug, sortVal, occasion, ageGroup, minS
 }
 
 export default function ProductsPage() {
+  const season = useSeason();
   const { get } = useSearchParams();
   const [, navigate] = useLocation();
   const categorySlug = get("category") || undefined;
@@ -355,6 +357,12 @@ export default function ProductsPage() {
   const isMarketplaceShuffle = sortVal === "shuffled" && !q && !categorySlug && !occasion && !minCents && !maxCents && !forId;
 
   const sorted = isMarketplaceShuffle ? getShuffledOrder(list) : [...list];
+  // The unfiltered browse view leads with what is in season (stable, so
+  // the shuffle still decides the order within each tier).
+  if (isMarketplaceShuffle) {
+    const tier = (p: MarketplaceProduct) => Math.min(seasonRank(p.occasions, season), 99);
+    sorted.sort((a, b) => tier(a) - tier(b));
+  }
   if (!isMarketplaceShuffle) {
     if (sortVal === "trending") sorted.sort((a, b) =>
       ((trendingClicks.get(b.slug) ?? 0) - (trendingClicks.get(a.slug) ?? 0)) || (b.gift_match_score - a.gift_match_score));

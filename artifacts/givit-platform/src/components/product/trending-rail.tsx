@@ -6,23 +6,11 @@ import { getAllMarketplaceProducts, type MarketplaceProduct } from "@/lib/data/m
 import { formatMoney } from "@/lib/format";
 import { productPhotoFallback, resolveProductImageSrc } from "@/lib/product-photo";
 import { getTrendingProductClicks } from "@/lib/supabase/db";
+import { useSeason, type Season } from "@/lib/season";
 
 const RAIL_SIZE = 14;
 const MAX_REAL = 6;
 const SCROLL_PX_PER_SECOND = 28;
-
-// What "in season" means right now, by month. Each entry lists the
-// occasion tags (the same ones the catalog's products carry) that count,
-// strongest first -- a product tagged "christmas" outranks one that's only
-// tagged the generic "holiday" every seed product gets by default.
-function currentSeason(now = new Date()): { label: string; occasions: string[] } {
-  const month = now.getMonth(); // 0 = January
-  if (month === 10 || month === 11) return { label: "Holiday pick", occasions: ["christmas", "stocking stuffer", "holiday"] };
-  if (month === 0 || month === 1) return { label: "Valentine's pick", occasions: ["valentine's day", "anniversary"] };
-  if (month === 3 || month === 4) return { label: "Mother's Day pick", occasions: ["mother's day"] };
-  if (month === 5) return { label: "Dads & grads pick", occasions: ["father's day", "graduation"] };
-  return { label: "Seasonal pick", occasions: ["birthday", "thank you", "housewarming"] };
-}
 
 // Three kinds of card, and each one says which it is:
 //  - "givit":  a catalog product with real clicks on GIVIT ("Trending here")
@@ -46,8 +34,10 @@ async function getEtsyTrending(): Promise<EtsyItem[]> {
   }
 }
 
-function buildRail(clicks: Map<string, number>, etsy: EtsyItem[]) {
-  const season = currentSeason();
+function buildRail(clicks: Map<string, number>, etsy: EtsyItem[], activeSeason: Season) {
+  // What "in season" means right now comes from the shared season engine
+  // (lib/season.ts); the rail only needs its pick label and occasion tags.
+  const season = { label: activeSeason.pickLabel, occasions: activeSeason.occasions };
   const all = getAllMarketplaceProducts();
   const bySlug = new Set(all.map((p) => p.slug));
 
@@ -169,7 +159,8 @@ export function TrendingRail({ className = "" }: { className?: string }) {
     return () => { cancelled = true; };
   }, []);
 
-  const { items, season, realCount, etsyCount, fillerCount } = useMemo(() => buildRail(clicks, etsy), [clicks, etsy]);
+  const activeSeason = useSeason();
+  const { items, season, realCount, etsyCount, fillerCount } = useMemo(() => buildRail(clicks, etsy, activeSeason), [clicks, etsy, activeSeason]);
 
   useEffect(() => {
     const el = scrollerRef.current;

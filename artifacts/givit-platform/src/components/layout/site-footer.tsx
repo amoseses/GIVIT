@@ -4,12 +4,13 @@ import { ArrowRight, ShieldCheck, Users } from "lucide-react";
 import { SponsorMarquee } from "@/components/marketing/sponsor-marquee";
 import { HolidayWreath } from "@/components/ui/holiday-wreath";
 import { HolidayIcicles } from "@/components/ui/holiday-icicles";
-import { isHolidaySeason } from "@/lib/season";
+import { useSeason } from "@/lib/season";
 import { useAuth } from "@/lib/auth/use-auth";
 import { createClient } from "@/lib/supabase/client";
 
 export function SiteFooter() {
   const { user } = useAuth();
+  const season = useSeason();
   const [, navigate] = useLocation();
 
   async function signOut() {
@@ -21,14 +22,14 @@ export function SiteFooter() {
 
   return (
     <footer className="relative border-t border-border bg-background text-foreground/70">
-      {isHolidaySeason() && <HolidayIcicles className="pointer-events-none absolute inset-x-0 top-0 z-10" />}
+      {season.decorations.icicles && <HolidayIcicles className="pointer-events-none absolute inset-x-0 top-0 z-10" />}
       <div className="container py-12">
         <div className="grid grid-cols-2 gap-x-8 gap-y-10 md:grid-cols-4">
           <div className="col-span-2">
             <Link href="/home" className="mb-3 flex items-center gap-2">
               <span className="relative shrink-0">
                 <img src="/Screenshot 2026-06-23 095149.png" alt="GIVIT" className="h-8 w-8 rounded-md object-cover" />
-                <HolidayWreath className="absolute -right-2.5 -top-2.5 h-5 w-5 drop-shadow-sm" />
+                {season.decorations.garland && <HolidayWreath className="absolute -right-2.5 -top-2.5 h-5 w-5 drop-shadow-sm" />}
               </span>
               <span className="font-serif text-lg font-bold text-foreground">
                 GIVIT

@@ -16,6 +16,7 @@ import { getGiftRecipients, saveGiftRecipient } from "@/lib/supabase/db";
 import { parseBatchGiftRequest, runBatchGiftSearch, type BatchGiftPlan } from "@/lib/gift-batch";
 import { parseCompareRequest, findBestProductMatch } from "@/lib/gift-compare";
 import { getCohort } from "@/lib/data/gifting-cohorts";
+import { useSeason } from "@/lib/season";
 
 type GiftResult = GiftRecommendResult;
 
@@ -404,6 +405,7 @@ function GiftCard({ result, index, onItemFeedback, lowest = false, secondHandEna
 }
 
 export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {}) {
+  const season = useSeason();
   const { user, profile: authProfile } = useAuth();
   const [messages, setMessages] = useState<Message[]>([GREETING]);
   const [input, setInput] = useState("");
@@ -793,7 +795,7 @@ export function GiftFinderChat({ initialQuery }: { initialQuery?: string } = {})
             </div>
           )}
           <div className="flex flex-wrap justify-center gap-2">
-            {QUICK_PROMPTS.map((qp) => (
+            {[...season.starterPrompts, ...QUICK_PROMPTS].slice(0, 8).map((qp) => (
               <button key={qp.label} type="button" onClick={() => sendMessage(qp.prompt)} className="rounded-full border border-border/60 px-4 py-2 text-xs font-medium text-muted-foreground transition hover:border-givit-ember/60 hover:text-givit-ember">
                 {qp.label}
               </button>

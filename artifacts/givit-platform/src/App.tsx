@@ -13,9 +13,8 @@ import { UrgentOccasionBanner } from "@/components/personalization/urgent-occasi
 import { MembershipTopBanner } from "@/components/personalization/membership-top-banner";
 import { AmbientScrollBackground } from "@/components/layout/ambient-scroll-background";
 import { SeasonalSnow } from "@/components/layout/seasonal-snow";
-import { isHolidaySeason } from "@/lib/season";
-
-const HOLIDAY = isHolidaySeason();
+import { FloatingHearts, ConfettiBurst } from "@/components/layout/seasonal-particles";
+import { useSeason } from "@/lib/season";
 
 import LandingPage from "@/pages/landing";
 import HomePage from "@/pages/home";
@@ -105,8 +104,16 @@ function usePageTransition(location: string) {
 
 function Router() {
   const [location] = useLocation();
+  const season = useSeason();
   const routePath = location.split("?")[0] || "/";
   const { displayLocation, opacity } = usePageTransition(routePath);
+
+  // Page title and description follow the season ("Valentine's gifts they'll
+  // actually love | GIVIT"), and fall back to the default outside one.
+  useEffect(() => {
+    document.title = season.title;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", season.description);
+  }, [season]);
   const isLanding = displayLocation === "/";
   const isBetaTesting = displayLocation === "/beta";
   // Marketplace browsing is explicitly meant to work for guests (the
@@ -122,7 +129,9 @@ function Router() {
   return (
     <div className="flex min-h-screen flex-col">
       <AmbientScrollBackground />
-      {HOLIDAY && <SeasonalSnow />}
+      {season.decorations.snow && <SeasonalSnow />}
+      {season.decorations.hearts && <FloatingHearts />}
+      {season.decorations.confetti && <ConfettiBurst />}
       <MembershipTopBanner />
       {!isLanding && <SiteHeader />}
       {!isLanding && <UrgentOccasionBanner />}

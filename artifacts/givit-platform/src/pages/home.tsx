@@ -17,6 +17,7 @@ import { TypewriterText } from "@/components/ui/typewriter-text";
 import { useAuth } from "@/lib/auth/use-auth";
 import { useScrollProgress } from "@/lib/hooks/use-scroll-progress";
 import { nextOccurrenceDate, useRecipients } from "@/lib/hooks/use-recipients";
+import { useSeason, seasonCountdown, countdownText } from "@/lib/season";
 import { TrendingRail } from "@/components/product/trending-rail";
 import { MembershipSection } from "@/components/personalization/membership-section";
 
@@ -73,6 +74,8 @@ function HowItWorksScroll() {
 
 export default function HomePage() {
   const { user } = useAuth();
+  const season = useSeason();
+  const countdown = useMemo(() => seasonCountdown(season), [season]);
   const { recipients } = useRecipients(user);
   // The soonest date across everyone saved -- the clearest proof on the page
   // that GIVIT actually remembers the people it's about.
@@ -122,6 +125,20 @@ export default function HomePage() {
             <p className="mt-4 text-base leading-7 text-muted-foreground">
               GIVIT builds a memory of everyone you care about: what they love, the dates that matter, what you gave last time. Then it compares prices across retailers to find the right gift, for less.
             </p>
+            {/* The four things GIVIT is, side by side: none of them alone is the
+                pitch, the combination is. The season chip updates itself. */}
+            <ul className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
+              {[
+                "Gifts only",
+                countdown ? `${season.headlineChip} · ${countdownText(countdown)}` : season.headlineChip,
+                "Best pick for your budget across 4+ stores",
+                "Remembers your people",
+              ].map((chip) => (
+                <li key={chip} className="rounded-full border border-border/60 bg-card/60 px-3 py-1 backdrop-blur-sm">
+                  {chip}
+                </li>
+              ))}
+            </ul>
             {nextUp ? (
               <Link href="/gift" className="mt-5 inline-flex items-center gap-2 rounded-full border border-border/60 px-4 py-1.5 text-sm text-foreground transition hover:border-givit-ember/50 hover:text-givit-ember">
                 <span className="text-muted-foreground">Next up</span>

@@ -11,9 +11,8 @@ import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useAuth } from "@/lib/auth/use-auth";
 import { HolidayWreath } from "@/components/ui/holiday-wreath";
 import { HolidayGarland } from "@/components/ui/holiday-garland";
-import { isHolidaySeason } from "@/lib/season";
+import { useSeason } from "@/lib/season";
 
-const HOLIDAY = isHolidaySeason();
 
 // Your Gift AI leads and is the only filled item: it's the product now,
 // not one tab among equals. Marketplace sits last and muted on purpose --
@@ -34,6 +33,7 @@ const NAV_ITEMS = [
 ];
 
 export function SiteHeader() {
+  const season = useSeason();
   const { user, profile } = useAuth();
   const [location] = useLocation();
   const { resolvedTheme } = useTheme();
@@ -51,7 +51,7 @@ export function SiteHeader() {
           <Link href="/home" className="shrink-0 flex items-center gap-2">
             <span className="relative shrink-0">
               <img src="/Screenshot 2026-06-23 095149.png" alt="GIVIT" className="h-8 w-8 rounded-md object-cover" />
-              {HOLIDAY && <HolidayWreath className="absolute -right-2.5 -top-2.5 h-5 w-5 drop-shadow-sm" />}
+              {season.decorations.garland && <HolidayWreath className="absolute -right-2.5 -top-2.5 h-5 w-5 drop-shadow-sm" />}
             </span>
             <span className="font-serif text-xl font-bold tracking-tight hidden sm:block">
               GIVIT
@@ -107,7 +107,7 @@ export function SiteHeader() {
           {/* Garland strung along the seam above the nav row -- sits in the
               border strip, not over the nav labels' own text, which starts
               lower (inside the py-2 + button padding below). */}
-          {HOLIDAY && <HolidayGarland className="pointer-events-none absolute inset-x-0 -top-[17px] opacity-90" />}
+          {season.decorations.garland && <HolidayGarland className="pointer-events-none absolute inset-x-0 -top-[17px] opacity-90" />}
           <div className="container relative flex items-center gap-1.5 overflow-x-auto py-2 scrollbar-none">
             {NAV_ITEMS.map((item) => {
               const [itemPath] = item.href.split("?");
