@@ -7,6 +7,7 @@ import { PageShell } from "@/components/layout/page-shell";
 import { useAuth } from "@/lib/auth/use-auth";
 import { getUserOrders, getUserAutoGiftOrders, getUserAddresses, getUserPaymentMethods, getWishlist, updateProfile, saveUserAddress, saveUserPaymentMethod, deleteUserAddress, deleteUserPaymentMethod } from "@/lib/supabase/db";
 import { NotificationSettingsCard } from "@/components/personalization/notification-settings";
+import { AUTOGIFT_VISIBLE } from "@/lib/flags";
 import { PeoplePreferences } from "@/components/personalization/people-preferences";
 import { getStripePromise, hasStripePublishableKey } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/client";
@@ -88,7 +89,7 @@ const ACCOUNT_SECTIONS: AccountNavItem[] = [
 
 const QUICK_LINKS: AccountQuickLink[] = [
   { href: "/people", label: "People" },
-  { href: "/concierge", label: "AutoGift" },
+  ...(AUTOGIFT_VISIBLE ? [{ href: "/concierge", label: "AutoGift" }] : []),
   { href: "/gift", label: "Your Gift AI" },
   { href: "/wishlist", label: "Wishlist" },
   { href: "/secret-santa", label: "Secret Santa" },
@@ -757,7 +758,7 @@ export default function AccountPage() {
           )}
         </AccountSection>
 
-        <AccountSection id="payment" title="Payment" description="Cards used for checkout and AutoGift approvals.">
+        <AccountSection id="payment" title="Payment" description="Cards saved to your account.">
           {paymentMethods.length === 0 ? (
             <p className="text-sm text-muted-foreground">No saved payment methods.</p>
           ) : (

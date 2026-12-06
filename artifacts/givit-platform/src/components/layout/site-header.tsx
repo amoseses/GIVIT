@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/auth/use-auth";
 import { HolidayWreath } from "@/components/ui/holiday-wreath";
 import { HolidayGarland } from "@/components/ui/holiday-garland";
 import { useSeason } from "@/lib/season";
+import { AUTOGIFT_VISIBLE } from "@/lib/flags";
 
 
 // Your Gift AI leads and is the only filled item: it's the product now,
@@ -109,7 +110,7 @@ export function SiteHeader() {
               lower (inside the py-2 + button padding below). */}
           {season.decorations.garland && <HolidayGarland className="pointer-events-none absolute inset-x-0 -top-[17px] opacity-90" />}
           <div className="container relative flex items-center gap-1.5 overflow-x-auto py-2 scrollbar-none">
-            {NAV_ITEMS.map((item) => {
+            {NAV_ITEMS.filter((item) => AUTOGIFT_VISIBLE || item.href !== "/concierge").map((item) => {
               const [itemPath] = item.href.split("?");
               const isActive = path === itemPath;
               const Icon = item.icon;

@@ -54,12 +54,12 @@ export function LoginPrompt() {
           </button>
         </div>
         <p className="mt-4 text-sm leading-6 text-muted-foreground">
-          Log in so GIVIT can save your people, dates, reminders, and approval queue on your account.
+          Log in so GIVIT can remember your people, their dates and your reminders.
         </p>
         <div className="mt-5 grid gap-2 sm:grid-cols-2">
           <Button asChild className="rounded-full bg-givit-ember text-white hover:bg-givit-ember-hover">
             <Link
-              href="/login?next=/concierge"
+              href="/login?next=/home"
               onClick={() => {
                 window.localStorage.setItem(KEY, "1");
                 window.localStorage.setItem("givit-just-signed-up", "1");
@@ -71,7 +71,7 @@ export function LoginPrompt() {
           </Button>
           <Button asChild variant="outline" className="rounded-full">
             <Link
-              href="/signup?next=/concierge"
+              href="/signup?next=/home"
               onClick={() => {
                 window.localStorage.setItem("givit-login-prompt-dismissed", "1");
                 window.localStorage.setItem("givit-just-signed-up", "1");

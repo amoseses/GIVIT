@@ -5,6 +5,7 @@ import { SponsorMarquee } from "@/components/marketing/sponsor-marquee";
 import { HolidayWreath } from "@/components/ui/holiday-wreath";
 import { HolidayIcicles } from "@/components/ui/holiday-icicles";
 import { useSeason } from "@/lib/season";
+import { AUTOGIFT_VISIBLE } from "@/lib/flags";
 import { useAuth } from "@/lib/auth/use-auth";
 import { createClient } from "@/lib/supabase/client";
 
@@ -45,7 +46,7 @@ export function SiteFooter() {
             <ul className="space-y-2.5 text-sm">
               <li><Link href="/products" className="transition-colors hover:text-foreground">Marketplace</Link></li>
               <li><Link href="/gift" className="transition-colors hover:text-foreground">Your Gift AI</Link></li>
-              <li><Link href="/concierge" className="transition-colors hover:text-foreground">AutoGift</Link></li>
+              {AUTOGIFT_VISIBLE && <li><Link href="/concierge" className="transition-colors hover:text-foreground">AutoGift</Link></li>}
               <li><Link href="/submit-product" className="transition-colors hover:text-foreground">Submit a product</Link></li>
               <li><Link href="/about" className="transition-colors hover:text-foreground">About</Link></li>
             </ul>

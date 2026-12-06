@@ -19,6 +19,7 @@ import { parseBatchGiftRequest, runBatchGiftSearch, type BatchGiftPlan } from "@
 import { parseCompareRequest, findBestProductMatch } from "@/lib/gift-compare";
 import { getCohort } from "@/lib/data/gifting-cohorts";
 import { useSeason } from "@/lib/season";
+import { AUTOGIFT_VISIBLE } from "@/lib/flags";
 import { PersonSuggestionCard, type PersonSuggestion } from "@/components/gift/person-suggestion-card";
 import { applyDiff, candidateFromMessage, diffPerson, describeDiff, displayName, matchPerson, newPersonRecord, type PersonCandidate, type SavedPerson } from "@/lib/people/person-merge";
 import { addPendingPerson, getAutoUpdatePeople } from "@/lib/people/people-prefs";
@@ -402,9 +403,11 @@ function GiftCard({ result, index, onItemFeedback, lowest = false, secondHandEna
               </button>
             </div>
           )}
-          <Link href="/concierge" className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-givit-ember/30 px-3 text-xs font-semibold text-givit-ember transition hover:bg-givit-ember/10">
-            Build full bundle
-          </Link>
+          {AUTOGIFT_VISIBLE && (
+            <Link href="/concierge" className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-givit-ember/30 px-3 text-xs font-semibold text-givit-ember transition hover:bg-givit-ember/10">
+              Build full bundle
+            </Link>
+          )}
         </div>
       </div>
     </div>

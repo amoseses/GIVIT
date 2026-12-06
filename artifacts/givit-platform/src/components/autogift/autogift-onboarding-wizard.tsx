@@ -16,6 +16,10 @@ import { SMS_CONSENT_TEXT } from "@/components/personalization/notification-sett
 
 type Step = "welcome" | "address" | "payment" | "recipient" | "done";
 
+// AutoGift no longer ships or charges, so setup is just people and dates. The
+// address and payment steps stay in the file for if that ever changes.
+const FLOW: Step[] = ["welcome", "recipient", "done"];
+
 const RELATIONSHIPS = ["Parent", "Partner", "Sibling", "Friend", "Colleague", "Child", "Other"];
 const OCCASIONS = ["Birthday", "Anniversary", "Christmas", "Mother's Day", "Father's Day", "Graduation", "Valentine's Day", "Other"];
 type RecipientDraft = { name: string; relationship: string; occasionLabel: string; occasionDate: string; yearsContext: string };
@@ -195,7 +199,7 @@ export function AutoGiftOnboardingWizard({ onClose, required = false }: { onClos
 
   async function next() {
     setError("");
-    if (step === "welcome") setStep("address");
+    if (step === "welcome") setStep("recipient");
     else if (step === "address") {
       const started = addresses.filter((address) => address.line1 || address.city || address.state || address.zip);
       if (started.length === 0) {
@@ -245,9 +249,7 @@ export function AutoGiftOnboardingWizard({ onClose, required = false }: { onClos
   }
 
   function back() {
-    if (step === "address") setStep("welcome");
-    else if (step === "payment") setStep("address");
-    else if (step === "recipient") setStep("payment");
+    if (step === "recipient") setStep("welcome");
   }
 
   // Address and payment can be filled in later from /account or at order
@@ -376,9 +378,7 @@ export function AutoGiftOnboardingWizard({ onClose, required = false }: { onClos
             <p className="text-xs font-bold uppercase tracking-wider text-givit-ember">AutoGift setup</p>
             <h2 className="font-serif text-xl font-bold text-givit-ink">
               {step === "welcome" && "Welcome to AutoGift"}
-              {step === "address" && "Where should we ship gifts?"}
-              {step === "payment" && "How would you like to pay?"}
-              {step === "recipient" && "Who should AutoGift remember?"}
+                            {step === "recipient" && "Who should AutoGift remember?"}
               {step === "done" && "You're all set!"}
             </h2>
           </div>
@@ -392,12 +392,12 @@ export function AutoGiftOnboardingWizard({ onClose, required = false }: { onClos
         <div className="flex-1 overflow-y-auto p-5">
           {/* Progress */}
           <div className="mb-5 flex items-center justify-between text-xs font-semibold text-muted-foreground">
-            {["welcome", "address", "payment", "recipient", "done"].map((s, i) => (
+            {FLOW.map((s, i) => (
               <div key={s} className="flex items-center gap-2">
-                <div className={`flex h-6 w-6 items-center justify-center rounded-full border ${["welcome", "address", "payment", "recipient", "done"].indexOf(step) >= i ? "border-givit-ember bg-givit-ember text-white" : "border-border"}`}>
-                  {["welcome", "address", "payment", "recipient", "done"].indexOf(step) > i ? <CheckCircle2 className="h-3.5 w-3.5" /> : i + 1}
+                <div className={`flex h-6 w-6 items-center justify-center rounded-full border ${FLOW.indexOf(step) >= i ? "border-givit-ember bg-givit-ember text-white" : "border-border"}`}>
+                  {FLOW.indexOf(step) > i ? <CheckCircle2 className="h-3.5 w-3.5" /> : i + 1}
                 </div>
-                {i < 4 && <div className="h-px w-8 bg-border" />}
+                {i < FLOW.length - 1 && <div className="h-px w-8 bg-border" />}
               </div>
             ))}
           </div>
@@ -406,12 +406,11 @@ export function AutoGiftOnboardingWizard({ onClose, required = false }: { onClos
 
           {step === "welcome" && (
             <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">AutoGift saves the setup details once, then asks for approval before any purchase.</p>
+              <p className="text-sm text-muted-foreground">AutoGift remembers the dates that matter, picks a gift in good time, and sends you to the store to buy it. GIVIT never charges you or ships anything.</p>
               <ul className="space-y-2 text-sm">
-                <li>• Save shipping addresses</li>
-                <li>• Keep a payment method on file</li>
-                <li>• Add recipients with their key dates</li>
-                <li>• Approve all charges before we buy</li>
+                <li>• Add the people you shop for, with their key dates</li>
+                <li>• Get a reminder weeks ahead</li>
+                <li>• Get a pick for your budget, with a link to buy it</li>
               </ul>
             </div>
           )}

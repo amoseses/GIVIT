@@ -7,6 +7,7 @@ import { PageShell } from "@/components/layout/page-shell";
 import { useAuth } from "@/lib/auth/use-auth";
 import { useRecipients, nextOccurrenceDate } from "@/lib/hooks/use-recipients";
 import { upcomingAge, isMilestoneAge } from "@/lib/date-utils";
+import { AUTOGIFT_VISIBLE } from "@/lib/flags";
 import { AutoGiftCalendar } from "@/components/autogift/autogift-calendar";
 import { GoogleCalendarConnect } from "@/components/calendar/google-calendar-connect";
 import { getHolidaysForRegion, SUPPORTED_REGIONS } from "@/lib/data/holidays";
@@ -235,9 +236,11 @@ export default function CalendarPage() {
             )}
           </div>
 
-          <Button asChild className="w-full rounded-full bg-givit-ember text-white hover:bg-givit-ember-hover">
-            <Link href="/concierge"><Bell className="h-4 w-4" /> Open AutoGift</Link>
-          </Button>
+          {AUTOGIFT_VISIBLE && (
+            <Button asChild className="w-full rounded-full bg-givit-ember text-white hover:bg-givit-ember-hover">
+              <Link href="/concierge"><Bell className="h-4 w-4" /> Open AutoGift</Link>
+            </Button>
+          )}
         </aside>
       </div>
     </PageShell>

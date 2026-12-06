@@ -20,7 +20,7 @@ const LEAD_TIME_OPTIONS = [7, 14, 21, 35, 56];
 // on every toggle-on -- if this copy changes later, past consent should
 // still reflect what a given user actually agreed to.
 export const SMS_CONSENT_TEXT =
-  "By checking this box, you agree to receive automated SMS gift reminders and AutoGift approval requests from GIVIT at the phone number provided. Consent is not a condition of purchase. Message frequency varies. Message & data rates may apply. Reply STOP to cancel at any time, HELP for help.";
+  "By checking this box, you agree to receive automated SMS gift reminders from GIVIT at the phone number provided. Consent is not a condition of purchase. Message frequency varies. Message & data rates may apply. Reply STOP to cancel at any time, HELP for help.";
 
 export function NotificationSettingsCard({
   userId,
@@ -160,7 +160,7 @@ export function NotificationSettingsCard({
         <p className="text-sm text-muted-foreground">This browser doesn't support push notifications. Email reminders still work.</p>
       ) : (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">Get AutoGift reminders and order updates as real notifications on this device, not just email.</p>
+          <p className="text-sm text-muted-foreground">Get gift reminders as real notifications on this device, not just email.</p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"

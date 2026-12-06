@@ -4,6 +4,7 @@ import { RibbonBow } from "@/components/ui/givit-glyphs";
 import { useAuth } from "@/lib/auth/use-auth";
 import { updateProfile } from "@/lib/supabase/db";
 import { GiftingQuizModal } from "@/components/personalization/gifting-quiz-modal";
+import { AUTOGIFT_VISIBLE } from "@/lib/flags";
 import { AutoGiftOnboardingWizard } from "@/components/autogift/autogift-onboarding-wizard";
 import { SiteTour, type TourStep } from "@/components/personalization/site-tour";
 import { MEMBERSHIP_ENABLED, MEMBERSHIP_PRICE_LABEL, MEMBERSHIP_TIERS } from "@/lib/credits/credits";
@@ -84,7 +85,8 @@ export function WelcomeTour() {
   }
 
   function finishTour(completed: boolean) {
-    setStage(completed ? "wizard" : null);
+    // The AutoGift setup wizard is hidden along with AutoGift itself.
+    setStage(completed && AUTOGIFT_VISIBLE ? "wizard" : null);
   }
 
   if (stage === "quiz-prompt") {

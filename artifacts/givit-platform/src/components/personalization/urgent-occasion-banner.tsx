@@ -71,12 +71,12 @@ export function UrgentOccasionBanner() {
         <div className="flex items-center gap-2.5 text-sm">
           <Bell className="h-4 w-4 shrink-0 text-givit-ember" />
           <p className="text-givit-ink">
-            <span className="font-semibold">{urgent.name}'s {urgent.label.toLowerCase()}</span> is {when} — want AutoGift to build a gift now?
+            <span className="font-semibold">{urgent.name}'s {urgent.label.toLowerCase()}</span> is {when}. Want ideas?
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          <Link href="/concierge" className="rounded-full bg-givit-ember px-4 py-1.5 text-xs font-semibold text-white hover:bg-givit-ember-hover">
-            Build it now
+          <Link href={`/gift?q=${encodeURIComponent(`Gift for ${urgent.name}`)}`} className="rounded-full bg-givit-ember px-4 py-1.5 text-xs font-semibold text-white hover:bg-givit-ember-hover">
+            Get ideas
           </Link>
           <button type="button" onClick={dismiss} aria-label="Dismiss" className="rounded-md p-1 text-muted-foreground hover:bg-black/5 hover:text-foreground">
             <X className="h-4 w-4" />

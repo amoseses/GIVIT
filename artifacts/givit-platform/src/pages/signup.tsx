@@ -53,7 +53,7 @@ export default function SignupPage() {
 
   if (done) {
     return (
-      <AuthShell title="Almost there." subtitle="Confirm your email and you're set up for AutoGift reminders and AI picks.">
+      <AuthShell title="Almost there." subtitle="Confirm your email and you're set up for gift reminders and AI picks.">
         <Card className="givit-panel rounded-2xl p-6 text-center shadow-md">
           <div className="mx-auto mb-4 inline-flex h-16 w-16 items-center justify-center rounded-full bg-givit-ember/10"><Mail className="h-7 w-7 text-givit-ember" /></div>
           <h2 className="font-serif text-2xl font-bold text-givit-ink">Check your email</h2>
@@ -67,7 +67,7 @@ export default function SignupPage() {
   }
 
   return (
-    <AuthShell title="Gift better, effortlessly." subtitle="Create your account to set up AutoGift reminders, save a wishlist, and get AI picks tuned to your people.">
+    <AuthShell title="Gift better, effortlessly." subtitle="Create your account to remember your people, get gift reminders, and get AI picks tuned to them.">
       <Card className="givit-panel rounded-2xl shadow-md">
         <CardHeader>
           <CardTitle className="text-2xl font-normal">Create account</CardTitle>

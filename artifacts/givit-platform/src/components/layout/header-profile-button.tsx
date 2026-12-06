@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth/use-auth";
 import { createClient } from "@/lib/supabase/client";
 import { updateProfile } from "@/lib/supabase/db";
 import { getCohort } from "@/lib/data/gifting-cohorts";
+import { AUTOGIFT_VISIBLE } from "@/lib/flags";
 import { useProfileCompletion, type CompletionStep } from "@/lib/hooks/use-profile-completion";
 import { GiftingQuizModal } from "@/components/personalization/gifting-quiz-modal";
 import {
@@ -259,7 +260,7 @@ export function HeaderProfileButton({ loggedIn, email, displayName, role, avatar
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => go("/secret-santa")}>Secret Santa</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => go("/people")}>People</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => go("/concierge")}>AutoGift</DropdownMenuItem>
+                {AUTOGIFT_VISIBLE && <DropdownMenuItem onClick={() => go("/concierge")}>AutoGift</DropdownMenuItem>}
               </>
             )}
             <DropdownMenuSeparator />

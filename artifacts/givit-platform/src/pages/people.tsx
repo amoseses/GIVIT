@@ -18,6 +18,7 @@ import { parseIcs, type ParsedCalendarEvent } from "@/lib/ics-import";
 import { CountUp } from "@/components/ui/count-up";
 import { GoogleCalendarConnect } from "@/components/calendar/google-calendar-connect";
 import { birthdayValidationError } from "@/lib/validation/autogift";
+import { AUTOGIFT_VISIBLE } from "@/lib/flags";
 
 const RELATIONSHIPS = ["Parent", "Partner", "Sibling", "Friend", "Colleague", "Child", "Other"];
 const OCCASION_TYPES = ["Birthday", "Anniversary", "Christmas", "Hanukkah", "Mother's Day", "Father's Day", "Graduation", "Valentine's Day", "Other"];
@@ -778,7 +779,7 @@ function PersonProfileRow({ recipient, latestHint, onDelete, onEdit, onToggleAut
         >
           <RibbonBow className="h-3.5 w-3.5" />
         </Link>
-        <label
+        {AUTOGIFT_VISIBLE && <label
           title={`AutoGift is ${recipient.automationEnabled !== false ? "on" : "off"} for ${recipient.name}`}
           className="flex items-center gap-1.5 rounded-full py-1 pl-1.5 pr-1"
         >
@@ -788,7 +789,7 @@ function PersonProfileRow({ recipient, latestHint, onDelete, onEdit, onToggleAut
             onCheckedChange={() => onToggleAutomation()}
             className="data-[state=unchecked]:bg-muted-foreground/40 data-[state=checked]:bg-success"
           />
-        </label>
+        </label>}
         <button type="button" onClick={onEdit} aria-label={`Edit ${recipient.name}`} className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
           <Pencil className="h-3.5 w-3.5" />
         </button>
@@ -1193,7 +1194,7 @@ export default function PeoplePage() {
         </>
       )}
 
-      {recipients.length > 0 && (
+      {AUTOGIFT_VISIBLE && recipients.length > 0 && (
         <Link href="/concierge" className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-givit-ember hover:underline">
           See reminders and automation in AutoGift <ArrowRight className="h-4 w-4" />
         </Link>

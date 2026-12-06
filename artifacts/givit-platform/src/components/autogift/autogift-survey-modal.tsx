@@ -60,6 +60,17 @@ const STYLE_OPTIONS = [
   { value: "experience", label: "Experience: an activity or outing" },
 ];
 
+// The store a pick links to, for the button label ("Buy at etsy.com"). Picks
+// that point back into GIVIT have no store host.
+function storeHost(url?: string): string | null {
+  if (!url || !/^https?:/i.test(url)) return null;
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
 export function GiftSurveyModal({ 
   recipientName, 
   occasion, 
@@ -220,6 +231,9 @@ export function GiftSurveyModal({
     trackUserEvent("autogift_item_feedback", { itemName: item.name, category: item.category, liked });
   }
 
+  // Legacy: the old "approve and charge" order flow. Nothing in the UI calls it
+  // any more (AutoGift now links out to the stores); kept so the code and the
+  // admin queue it feeds are not lost if ordering ever comes back.
   async function handlePlaceOrder() {
     if (!user) return;
     const invalidAddress = addressValidationError(address);
@@ -490,131 +504,72 @@ export function GiftSurveyModal({
               )}
               <div className="flex gap-2"><Button type="button" variant="outline" className="flex-1 rounded-lg" onClick={() => { const next = Math.max(0, page - 1); setPage(next); setSelectedBundleId(bundles[next]?.id || selectedBundleId); }} disabled={page === 0}>Previous bundle</Button><Button type="button" variant="outline" className="flex-1 rounded-lg" onClick={() => { const next = Math.min(bundles.length - 1, page + 1); setPage(next); setSelectedBundleId(bundles[next]?.id || selectedBundleId); }} disabled={page >= bundles.length - 1}>Next bundle</Button><Button type="button" variant="outline" className="flex-1 rounded-lg" onClick={regenerateSuggestions}>Regenerate all</Button></div>
               <div className="rounded-lg bg-muted/50 p-3 text-sm">
-                <div className="flex justify-between text-muted-foreground"><span>Subtotal</span><span>${(selectedTotal / 100).toFixed(2)}</span></div>
-                <div className="flex justify-between text-muted-foreground"><span>Service fee (10%)</span><span>${(serviceFee / 100).toFixed(2)}</span></div>
-                <div className="mt-1 flex justify-between border-t border-border pt-1 font-bold text-foreground"><span>Total</span><span>${(grandTotal / 100).toFixed(2)}</span></div>
+                <div className="flex justify-between font-bold text-foreground"><span>Picks total</span><span>${(selectedTotal / 100).toFixed(2)}</span></div>
+                <p className="mt-1 text-xs text-muted-foreground">Prices are what the stores listed; they can change when you buy.</p>
               </div>
-              <Button onClick={() => setStep("review")} disabled={selectedBundle.items.length === 0} className="w-full rounded-lg bg-givit-ember text-white hover:bg-givit-ember-hover">Order this option</Button>
+              <Button onClick={() => setStep("review")} disabled={selectedBundle.items.length === 0} className="w-full rounded-lg bg-givit-ember text-white hover:bg-givit-ember-hover">See where to buy</Button>
             </div>
           )}
 
-          {/* REVIEW + SHIPPING STEP */}
+          {/* WHERE TO BUY. AutoGift never charges or ships: every pick opens
+              the store it is sold in, and the shopper buys it there. */}
           {step === "review" && (
             <div className="space-y-5">
               <p className="text-sm text-muted-foreground">
-                Finalize the package. Nothing is charged until you approve; after approval we charge the saved card from your first AutoGift setup/order and send the order to admin fulfillment.
+                Here's the plan for {recipientName}. GIVIT doesn't charge you or ship anything: each pick opens the store where you can buy it.
               </p>
 
-              <div className="space-y-2">
-                <label className="text-sm font-semibold">Shipping address</label>
-                {addressOptions.length > 1 && <select value={address.label || address.line1} onChange={(e) => { const selected = addressOptions.find((item) => (item.label || item.line1) === e.target.value); if (selected) setAddress({ label: selected.label || "", line1: selected.line1, city: selected.city, state: selected.state, zip: selected.zip }); }} className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"><option value="">Choose saved address...</option>{addressOptions.map((item) => <option key={`${item.label}-${item.line1}`} value={item.label || item.line1}>{item.label || item.line1}</option>)}</select>}
-                {addressOptions.length === 1 && <p className="rounded-lg bg-muted/50 p-2 text-xs text-muted-foreground">Using saved address: {addressOptions[0].label || addressOptions[0].line1}</p>}
-                <input value={address.line1} onChange={(e) => setAddress(a => ({ ...a, line1: e.target.value }))} placeholder="Street address *" className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-givit-ember/20" />
-                <div className="grid grid-cols-3 gap-2">
-                  <input value={address.city} onChange={(e) => setAddress(a => ({ ...a, city: e.target.value }))} placeholder="City *" className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-givit-ember/20" />
-                  <input value={address.state} onChange={(e) => setAddress(a => ({ ...a, state: e.target.value }))} placeholder="State *" className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-givit-ember/20" />
-                  <input value={address.zip} onChange={(e) => setAddress(a => ({ ...a, zip: e.target.value }))} placeholder="ZIP *" className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-givit-ember/20" />
-                </div>
-                {addressError && <p className="text-xs font-medium text-destructive">{addressError}</p>}
-                {orderError && <p role="alert" className="text-xs font-medium text-destructive">{orderError}</p>}
-              </div>
+              <ul className="space-y-2">
+                {selectedBundle.items.map((s) => {
+                  const host = storeHost(s.productUrl);
+                  return (
+                    <li key={s.id} className="flex items-center gap-3 rounded-xl border border-border p-3">
+                      {s.imageUrl ? <img src={s.imageUrl} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" loading="lazy" /> : null}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-foreground">{s.name}</p>
+                        <p className="text-xs text-muted-foreground">${(s.price / 100).toFixed(2)}</p>
+                      </div>
+                      {s.productUrl ? (
+                        <a
+                          href={s.productUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => trackUserEvent("autogift_pick_opened", { name: s.name, host: host ?? "givit" })}
+                          className="shrink-0 rounded-full bg-givit-ember px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-givit-ember-hover"
+                        >
+                          {host ? `Buy at ${host}` : "View and buy"}
+                        </a>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
 
               <div className="space-y-2">
-                <label className="text-sm font-semibold">Digital gift card</label>
-                <p className="text-xs text-muted-foreground">This is what {recipientName} sees attached to the gift. Edit the message below and the card updates live.</p>
-                {/* This card's background is intentionally always a light
-                    "paper note" gradient, not theme-aware -- but text-givit-ink
-                    and text-muted-foreground DO flip to light-on-dark colors in
-                    dark mode, which on this permanently-light card meant the
-                    message rendered as near-white text on a near-white
-                    background. Literal dark colors here instead, since the
-                    card's own background never changes. */}
-                <div className="relative overflow-hidden rounded-2xl border border-givit-ember/25 bg-gradient-to-br from-givit-sand via-white to-white p-6 shadow-sm">
-                  <RibbonBow className="pointer-events-none absolute right-5 top-5 h-5 w-5 text-givit-ember/25" />
-                  <Heart className="pointer-events-none absolute bottom-5 left-5 h-4 w-4 text-givit-coral/20" />
-                  <p className="text-[11px] font-bold uppercase tracking-widest text-givit-ember">For {recipientName} &middot; {occasion}</p>
-                  <p className="mt-4 min-h-[4.5rem] font-serif text-lg italic leading-relaxed text-[#1a1208]">
-                    {cardMessage || "Your personalized message will appear here once Your Gift AI drafts one, or write your own below."}
-                  </p>
-                  <p className="mt-4 text-right text-xs font-medium text-[#6b6558]">Sent with GIVIT</p>
-                </div>
+                <label className="text-sm font-semibold">A note to go with it (optional)</label>
+                <p className="text-xs text-muted-foreground">A message for {recipientName} you can copy into a card or a text.</p>
                 <textarea
                   value={cardMessage}
                   onChange={(e) => { setCardMessage(e.target.value); setCardMessageTouched(true); }}
                   rows={3}
-                  placeholder="Write a personalized message for the card... (Your Gift AI will draft one for you once suggestions finish generating)"
+                  placeholder="Write a personal message... (Your Gift AI drafts one once suggestions finish generating)"
                   className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-givit-ember/20"
                 />
+                {cardMessage ? (
+                  <button type="button" onClick={() => void navigator.clipboard?.writeText(cardMessage)} className="text-xs font-semibold text-givit-ember hover:underline">
+                    Copy message
+                  </button>
+                ) : null}
               </div>
 
-              <div className="space-y-2">
-                <label className="text-sm font-semibold">Anything else for the concierge? (optional)</label>
-                <textarea
-                  value={customerComment}
-                  onChange={(e) => setCustomerComment(e.target.value)}
-                  rows={2}
-                  placeholder="Delivery timing, allergies, gift-wrap preference, anything the admin should know..."
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-givit-ember/20"
-                />
-              </div>
-
-              <div className="rounded-lg bg-givit-ember/5 border border-givit-ember/20 p-4 space-y-2">
-                <p className="text-sm font-semibold text-givit-ink">Order summary</p>
-                {selectedBundle.items.map(s => (
-                  <div key={s.id} className="flex justify-between text-xs">
-                    <span className="text-muted-foreground">{s.name}</span>
-                    <span className="font-medium">${(s.price / 100).toFixed(2)}</span>
-                  </div>
-                ))}
-                <div className="border-t border-givit-ember/20 pt-2 flex justify-between text-sm font-bold text-givit-ink">
-                  <span>Total (incl. 10% service fee)</span>
-                  <span>${(grandTotal / 100).toFixed(2)}</span>
-                </div>
-              </div>
-
-              {hasPaymentMethod === false && (
-                <p className="rounded-lg bg-destructive/10 p-2.5 text-xs text-destructive">
-                  No saved card on file, so this order can't be charged once approved. <a href="/account" target="_blank" rel="noreferrer" className="font-semibold underline">Add a card in Account</a>, then come back and approve.
-                </p>
-              )}
               <div className="flex gap-2">
                 <Button variant="outline" className="flex-1 rounded-lg" onClick={() => setStep("suggestions")}>
                   Back
                 </Button>
-                <Button
-                  onClick={handlePlaceOrder}
-                  disabled={!address.line1 || !address.city || !address.state || !address.zip || placingOrder || hasPaymentMethod === false}
-                  className="flex-1 rounded-lg bg-givit-ember text-white hover:bg-givit-ember-hover"
-                >
-                  <RibbonBow className="h-4 w-4" /> {placingOrder ? "Sending to admin…" : `Approve & send to admin: $${(grandTotal / 100).toFixed(2)}`}
+                <Button onClick={onClose} className="flex-1 rounded-lg bg-givit-ember text-white hover:bg-givit-ember-hover">
+                  Done
                 </Button>
               </div>
-            </div>
-          )}
-
-          {/* DONE STEP */}
-          {step === "done" && (
-            <div className="py-8 text-center">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-success/10">
-                <CheckCircle className="h-8 w-8 text-success" />
-              </div>
-              <h3 className="mt-4 font-serif text-xl font-bold text-givit-ink">Gift order placed!</h3>
-              <p className="mt-2 max-w-md mx-auto text-sm text-muted-foreground">
-                Your AutoGift order for {recipientName}'s {occasion} has been submitted.
-                Your saved card will be charged for the approved total, then the order goes to the admin queue for sourcing, packaging, and shipping.
-              </p>
-              {cardMessage && (
-                <div className="relative mx-auto mt-5 max-w-sm overflow-hidden rounded-2xl border border-givit-ember/25 bg-gradient-to-br from-givit-sand via-white to-white p-5 text-left shadow-sm">
-                  <RibbonBow className="pointer-events-none absolute right-4 top-4 h-4 w-4 text-givit-ember/25" />
-                  <p className="text-[11px] font-bold uppercase tracking-widest text-givit-ember">For {recipientName} &middot; {occasion}</p>
-                  <p className="mt-3 font-serif text-base italic leading-relaxed text-[#1a1208]">{cardMessage}</p>
-                  <p className="mt-3 text-right text-xs font-medium text-[#6b6558]">Sent with GIVIT</p>
-                </div>
-              )}
-              {address.line1 && <p className="mt-4 text-xs text-muted-foreground">Shipping to: {address.line1}, {address.city}, {address.state} {address.zip}</p>}
-              <Button onClick={onClose} className="mt-6 rounded-lg bg-givit-ember text-white hover:bg-givit-ember-hover">
-                Done
-              </Button>
             </div>
           )}
         </div>

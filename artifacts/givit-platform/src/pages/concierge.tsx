@@ -28,8 +28,8 @@ const AUTOGIFT_STEPS: RoundTableStep[] = [
   },
   {
     highlight: "delivery",
-    title: "Nothing ships until you approve",
-    body: "You approve first. Only then is your saved card charged and the order fulfilled and shipped.",
+    title: "You buy it at the store",
+    body: "AutoGift picks the best gift for your budget and texts you. One tap takes you to the store to buy it. We never charge you or ship anything.",
   },
 ];
 
@@ -112,7 +112,7 @@ export default function ConciergePage() {
           steps={AUTOGIFT_STEPS}
           eyebrow="GIVIT AutoGift"
           title={<>Gifting on <span className="font-semibold givit-gradient-text">autopilot.</span></>}
-          lede="Save your people once in People. AutoGift reminds you 5 to 6 weeks out, builds a personalized bundle, and only charges once you approve it."
+          lede="Save your people once in People. AutoGift reminds you 5 to 6 weeks out, picks the best gift for your budget, and sends you to the store to buy it."
         >
           <Button asChild className="rounded-full givit-gradient px-6 text-white hover:brightness-110"><Link href="/signup?next=/concierge">Create free account</Link></Button>
           <Button asChild variant="outline" className={HERO_OUTLINE_BUTTON}><Link href="/login?next=/concierge">Log in</Link></Button>
@@ -174,7 +174,7 @@ export default function ConciergePage() {
         eyebrow="GIVIT AutoGift"
         title={<>Your <span className="font-semibold givit-gradient-text">gifting agent</span></>}
         lede={
-          <>Every date tracked in <Link href="/people" className="text-givit-ember hover:underline">People</Link>: the agent watches the calendar and reasons through what to give, you approve before anything ships.</>
+          <>Every date tracked in <Link href="/people" className="text-givit-ember hover:underline">People</Link>: the agent watches the calendar and reasons through what to give, then sends you to the store to buy it.</>
         }
       >
         <Button asChild variant="outline" className={HERO_OUTLINE_BUTTON}>
@@ -376,7 +376,7 @@ export default function ConciergePage() {
               "Add people and their key dates in People",
               "35 days before, the agent emails the survey at 10:00 AM EST",
               "It reasons through the profile and proposes gifts, cards (+$5), flowers (+$25), and activities, with a reason for each",
-              "You approve, then your saved card is charged and the order is fulfilled and shipped (fully autonomous purchasing is next)",
+              "You tap through to the store and buy it there. GIVIT never charges you or ships anything",
             ].map((text, i) => (
               <li key={i} className="flex gap-3 border-t border-border py-3">
                 <span className="pt-0.5 font-mono text-xs font-bold text-givit-ember">{String(i + 1).padStart(2, "0")}</span>
@@ -386,7 +386,7 @@ export default function ConciergePage() {
           </ol>
           <div className="border-t border-border pt-3">
             <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-givit-ink/80">Pricing</p>
-            <p className="mt-1 text-sm leading-6 text-muted-foreground">Calculated only after AI builds a tailored bundle. You approve before any charge.</p>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">Free to use. You pay the store directly when you buy; GIVIT never charges you for a gift.</p>
           </div>
         </aside>
       </div>

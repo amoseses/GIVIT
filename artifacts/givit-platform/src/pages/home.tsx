@@ -216,14 +216,14 @@ export default function HomePage() {
             </h2>
             <p className="mt-3 mb-6 text-sm leading-7 text-muted-foreground">
               {user
-                ? "AutoGift reminds you early and handles fulfillment once you approve."
+                ? "Add the people you shop for and GIVIT remembers them, reminds you early, and finds the right gift."
                 : (
-                  <><Link href="/login" className="givit-link underline">Sign in</Link> to let AutoGift remind you early and handle fulfillment once you approve.</>
+                  <><Link href="/login" className="givit-link underline">Sign in</Link> and GIVIT remembers the people you shop for, reminds you early, and finds the right gift.</>
                 )}
             </p>
             {user ? (
               <Button asChild className="rounded-full bg-givit-ember px-5 text-white transition-transform hover:-translate-y-0.5 hover:bg-givit-ember-hover">
-                <Link href="/concierge"><Zap className="h-4 w-4" /> Go to AutoGift</Link>
+                <Link href="/people"><Zap className="h-4 w-4" /> Open your people</Link>
               </Button>
             ) : (
               <Button asChild className="rounded-full bg-givit-ember px-5 text-white transition-transform hover:-translate-y-0.5 hover:bg-givit-ember-hover">
