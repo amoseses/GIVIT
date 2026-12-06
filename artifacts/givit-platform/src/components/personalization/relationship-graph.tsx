@@ -153,8 +153,22 @@ function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
  *
  * Canvas 2D with a hand-rolled perspective projection: no 3D library.
  */
-export function RelationshipGraph() {
+export type GraphJourney = {
+  /** 0..1 scroll progress through the section the graph is pinned in. */
+  progress: React.MutableRefObject<number>;
+};
+
+// In the scroll-zoom section the camera is driven by scroll instead of the
+// +/- buttons: whole brain, then into it, then onto one person.
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+const smooth = (x: number) => x * x * (3 - 2 * x);
+function journeyZoom(p: number) {
+  return 0.95 + 0.55 * smooth(clamp01(p / 0.3)) + 1.1 * smooth(clamp01((p - 0.3) / 0.25)) + 1.3 * smooth(clamp01((p - 0.55) / 0.25));
+}
+
+export function RelationshipGraph({ journey }: { journey?: GraphJourney } = {}) {
   const { user } = useAuth();
+  const journeyPicked = useRef(false);
   const [people, setPeople] = useState<GraphPerson[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [spinning, setSpinning] = useState(true);
@@ -245,8 +259,8 @@ export function RelationshipGraph() {
     let height = 0;
     function resize() {
       width = wrap!.clientWidth;
-      height = Math.round(Math.min(620, Math.max(380, width * 0.6)));
-      canvas!.style.height = `${height}px`;
+      height = journey ? Math.max(300, wrap!.clientHeight) : Math.round(Math.min(620, Math.max(380, width * 0.6)));
+      canvas!.style.height = journey ? "100%" : `${height}px`;
       canvas!.width = Math.round(width * dpr);
       canvas!.height = Math.round(height * dpr);
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -326,6 +340,20 @@ export function RelationshipGraph() {
     function draw(time: number) {
       const v = view.current;
       const state = live.current;
+
+      if (journey) {
+        const p = journey.progress.current;
+        state.zoom = reduceMotion ? 1.6 : journeyZoom(p);
+        state.spread = 1;
+        // Stage 3 lands on one person; scrolling back out lets go of them.
+        if (p >= 0.58 && !journeyPicked.current && nodes[0]) {
+          journeyPicked.current = true;
+          focusPersonRef.current(nodes[0].person.id);
+        } else if (p < 0.5 && journeyPicked.current) {
+          journeyPicked.current = false;
+          focusPersonRef.current(null);
+        }
+      }
 
       // Ease toward a focused person, otherwise coast and (optionally) idle-spin.
       if (v.targetYaw != null && v.targetPitch != null) {
@@ -529,6 +557,41 @@ export function RelationshipGraph() {
 
   if (!people) return null;
   const isExample = !user;
+
+  if (journey && people.length > 0) {
+    const sel = people.find((p) => p.id === selectedId) ?? null;
+    return (
+      <div ref={wrapRef} className="relative h-full w-full" style={{ background: BG }}>
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label={`A 3D brain with ${people.length} ${isExample ? "example " : "saved "}${people.length === 1 ? "person" : "people"} connected to it. Scroll to move closer.`}
+          className="block h-full w-full cursor-grab touch-pan-y select-none active:cursor-grabbing"
+        />
+        <ul className="sr-only">{people.map((p) => <li key={p.id}>{p.name}{p.relationship ? `, ${p.relationship}` : ""}</li>)}</ul>
+        {sel && (
+          <div className="slide-up absolute inset-x-3 bottom-4 flex items-center gap-4 rounded-2xl bg-black/70 p-3 backdrop-blur-md sm:inset-x-auto sm:bottom-8 sm:left-8 sm:w-80 sm:p-4">
+            <PersonPortrait recipientId={sel.id} name={sel.name} photoUrl={sel.photoUrl} size="md" editable={false} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-lg font-light tracking-tight text-white">{sel.name}</p>
+              <p className="truncate text-xs text-white/55">
+                {[sel.relationship, sel.interests.length ? sel.interests.slice(0, 3).join(", ") : "nothing known yet"].filter(Boolean).join(" · ")}
+              </p>
+              {!isExample && (
+                <Link
+                  href={`/gift?q=${encodeURIComponent(`Gift for ${sel.name}${sel.interests.length ? `, loves ${sel.interests.slice(0, 4).join(", ")}` : ""}`)}`}
+                  className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-givit-ember hover:underline"
+                >
+                  <RibbonBow className="h-3.5 w-3.5" /> Find a gift
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (journey) return null;
 
   const heading = (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">

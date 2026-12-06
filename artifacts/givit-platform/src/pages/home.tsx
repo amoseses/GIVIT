@@ -5,9 +5,7 @@ import { RibbonBow } from "@/components/ui/givit-glyphs";
 
 import { PeopleDashboard } from "@/components/personalization/people-dashboard";
 import { ProfileCompletionCard } from "@/components/personalization/profile-completion-card";
-import { RecentMemoryFeed } from "@/components/personalization/recent-memory-feed";
-import { RelationshipGraph } from "@/components/personalization/relationship-graph";
-import { RelationshipInsights } from "@/components/personalization/relationship-insights";
+import { BrainJourney } from "@/components/personalization/brain-journey";
 import { WelcomeTour } from "@/components/personalization/welcome-tour";
 import { Button } from "@/components/ui/button";
 import { GiftBox3D } from "@/components/ui/gift-box-3d";
@@ -182,16 +180,8 @@ export default function HomePage() {
           actually separates it from the sections above and below; without
           it the whole run from the people grid through relationship
           intelligence reads as one undifferentiated scroll. */}
-      <div id="tour-graph" className="bg-givit-sand/30">
-        <RelationshipGraph />
-      </div>
-
-      {/* What GIVIT has learned recently — a real, growing memory feed, not a product rail */}
-      <RecentMemoryFeed />
-
-      {/* Relationship intelligence — what GIVIT knows and is doing for you, not a product rail */}
-      <div className="bg-givit-sand/30">
-        <RelationshipInsights />
+      <div id="tour-graph">
+        <BrainJourney />
       </div>
 
       {/* The one product rail on the dashboard, kept below everything
