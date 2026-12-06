@@ -6,7 +6,7 @@ import { PersonPortrait } from "@/components/personalization/person-portrait";
 import { RibbonBow } from "@/components/ui/givit-glyphs";
 import { useAuth } from "@/lib/auth/use-auth";
 import { RECIPIENT_PHOTOS_CHANGED_EVENT, recipientPhotoUrl } from "@/lib/recipient-photos";
-import { getGiftRecipients } from "@/lib/supabase/db";
+import { RECIPIENTS_CHANGED_EVENT, getGiftRecipients } from "@/lib/supabase/db";
 import { initials } from "@/lib/utils";
 
 type GraphPerson = { id: string; name: string; relationship: string; interests: string[]; photoUrl: string | null };
@@ -129,6 +129,137 @@ function fibonacciDirection(i: number, n: number): Vec3 {
   const rad = Math.sqrt(Math.max(0, 1 - y * y));
   const theta = Math.PI * (3 - Math.sqrt(5)) * i + 0.6;
   return { x: Math.cos(theta) * rad, y, z: Math.sin(theta) * rad };
+}
+
+// ---- neurons and electrodes ----------------------------------------------
+// Each neuron is a soma with a branching dendrite arbor, one long axon that
+// arcs through the brain to another neuron and ends in small boutons.
+// Everything is built once, in brain space, and projected every frame.
+type Neuron = { soma: Vec3; dendrites: Vec3[][]; axon: Vec3[]; boutons: Vec3[][]; target: number };
+type Electrode = { neuron: number; path: Vec3[]; pad: Vec3; wire: Vec3[] };
+
+const vadd = (a: Vec3, b: Vec3, k = 1): Vec3 => ({ x: a.x + b.x * k, y: a.y + b.y * k, z: a.z + b.z * k });
+const vunit = (a: Vec3): Vec3 => {
+  const l = Math.hypot(a.x, a.y, a.z) || 1;
+  return { x: a.x / l, y: a.y / l, z: a.z / l };
+};
+const vdist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+function buildNeurons(count: number): { neurons: Neuron[]; electrodes: Electrode[] } {
+  const rand = mulberry32(7741);
+  const randDir = (): Vec3 => {
+    const u = rand() * 2 - 1;
+    const th = rand() * Math.PI * 2;
+    const r = Math.sqrt(1 - u * u);
+    return { x: Math.cos(th) * r, y: u, z: Math.sin(th) * r };
+  };
+  // Golden-ratio ordering, so any prefix of the list is evenly spread
+  // through the brain (the phone build just uses fewer).
+  const seeds: { d: Vec3; soma: Vec3 }[] = [];
+  for (let i = 0; i < count; i++) {
+    const t = (i * 0.6180339887 + 0.05) % 1;
+    const y = 0.88 - t * 1.5;
+    const rad = Math.sqrt(1 - y * y);
+    const th = i * 2.39996323 + rand() * 0.4;
+    const d = { x: Math.cos(th) * rad, y, z: Math.sin(th) * rad };
+    const s = cortexPoint(d);
+    const k = 0.6 + rand() * 0.18;
+    seeds.push({ d, soma: { x: s.x * k, y: s.y * k, z: s.z * k } });
+  }
+
+  const neurons: Neuron[] = seeds.map((seed, i) => {
+    const { soma } = seed;
+    // Aim the axon at one of the nearer neighbours (not the nearest, so the
+    // connections are long enough to read as wiring).
+    const others = seeds.map((o, j) => ({ j, dist: vdist(o.soma, soma) })).filter((o) => o.j !== i).sort((a, b) => a.dist - b.dist);
+    const target = others[Math.min(others.length - 1, 1 + Math.floor(rand() * 4))]?.j ?? (i + 1) % count;
+    const to = seeds[target]!.soma;
+
+    const dendrites: Vec3[][] = [];
+    const primaries = 5 + Math.floor(rand() * 3);
+    for (let p = 0; p < primaries; p++) {
+      let dir = randDir();
+      let pt = soma;
+      const path: Vec3[] = [pt];
+      const dirs: Vec3[] = [];
+      for (let s = 0; s < 3; s++) {
+        dir = vunit(vadd(dir, randDir(), 0.5));
+        pt = vadd(pt, dir, 0.04 + rand() * 0.02);
+        path.push(pt);
+        dirs.push(dir);
+      }
+      dendrites.push(path);
+      for (const b of [1, 2]) {
+        let bd = vunit(vadd(dirs[b]!, randDir(), 0.9));
+        let bp = path[b + 1]!;
+        const branch: Vec3[] = [bp];
+        for (let s = 0; s < 2; s++) {
+          bd = vunit(vadd(bd, randDir(), 0.4));
+          bp = vadd(bp, bd, 0.03 + rand() * 0.014);
+          branch.push(bp);
+        }
+        dendrites.push(branch);
+      }
+    }
+
+    // The axon: a quadratic arc pulled toward the middle of the brain.
+    const mid = vadd({ x: (soma.x + to.x) / 2, y: (soma.y + to.y) / 2, z: (soma.z + to.z) / 2 }, { x: 0, y: 0, z: 0 });
+    const ctrl = vadd({ x: mid.x * 0.55, y: mid.y * 0.55, z: mid.z * 0.55 }, randDir(), 0.1);
+    const axon: Vec3[] = [];
+    const steps = 18;
+    for (let s = 0; s <= steps; s++) {
+      const t = (s / steps) * 0.94;
+      const u = 1 - t;
+      axon.push({
+        x: u * u * soma.x + 2 * u * t * ctrl.x + t * t * to.x,
+        y: u * u * soma.y + 2 * u * t * ctrl.y + t * t * to.y,
+        z: u * u * soma.z + 2 * u * t * ctrl.z + t * t * to.z,
+      });
+    }
+    const end = axon[axon.length - 1]!;
+    const tangent = vunit({ x: end.x - axon[axon.length - 2]!.x, y: end.y - axon[axon.length - 2]!.y, z: end.z - axon[axon.length - 2]!.z });
+    const boutons: Vec3[][] = [0, 1, 2].map(() => {
+      const bd = vunit(vadd(tangent, randDir(), 0.8));
+      return [end, vadd(end, bd, 0.03 + rand() * 0.02)];
+    });
+    return { soma, dendrites, axon, boutons, target };
+  });
+
+  // Electrodes: thin shanks that go in from outside the cortex and end on a
+  // neuron, each with a contact pad and a trailing wire.
+  const electrodes: Electrode[] = [];
+  seeds.forEach((seed, i) => {
+    if (i % 5 !== 0 || seed.d.y < -0.2) return;
+    const surface = cortexPoint(seed.d);
+    const pad = vadd(surface, seed.d, 0.34);
+    const far = vadd(vadd(pad, seed.d, 0.3), randDir(), 0.16);
+    const wire: Vec3[] = [];
+    for (let s = 0; s <= 6; s++) {
+      const t = s / 6;
+      const u = 1 - t;
+      const c = vadd(pad, seed.d, 0.34);
+      wire.push({
+        x: u * u * pad.x + 2 * u * t * c.x + t * t * far.x,
+        y: u * u * pad.y + 2 * u * t * c.y + t * t * far.y,
+        z: u * u * pad.z + 2 * u * t * c.z + t * t * far.z,
+      });
+    }
+    electrodes.push({ neuron: i, path: [seed.soma, surface, pad], pad, wire });
+  });
+  return { neurons, electrodes };
+}
+
+function glowSprite(rgb: string) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d")!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, `rgba(${rgb}, 1)`);
+  grad.addColorStop(0.22, `rgba(${rgb}, 0.45)`);
+  grad.addColorStop(1, `rgba(${rgb}, 0)`);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return c;
 }
 
 function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -269,6 +400,208 @@ export function RelationshipGraph({ journey }: { journey?: GraphJourney } = {}) 
     const ro = new ResizeObserver(resize);
     ro.observe(wrap);
 
+    // --- neurons, electrodes and the signals between them -------------
+    // At most MAX_PULSES signals are alive at once. A signal leaves a
+    // neuron, runs down its axon, lights the neuron it reaches, and may
+    // carry on from there. Nothing moves with reduced motion.
+    const neural = buildNeurons(width < 640 ? 18 : 34);
+    const neurons = neural.neurons;
+    const act = new Float32Array(neurons.length);
+    const alphaOf = new Float32Array(neurons.length);
+    const axonXY = neurons.map((n) => new Float32Array(n.axon.length * 2));
+    type Pulse = { n: number; t: number; speed: number; gen: number };
+    const pulses: Pulse[] = [];
+    const MAX_PULSES = 12;
+    const TAU = Math.PI * 2;
+    const iceGlow = glowSprite("150, 220, 255");
+    let nextIdle = 600;
+    let lastT = 0;
+    let lastSelected: string | null = null;
+
+    function fire(i: number, gen = 0) {
+      act[i] = 1;
+      if (pulses.length < MAX_PULSES) pulses.push({ n: i, t: 0, speed: 0.5 + Math.random() * 0.35, gen });
+    }
+    // Saving or changing a person sets the whole network off.
+    function onRecipients() {
+      if (reduceMotion) return;
+      for (let k = 0; k < 7; k++) fire(Math.floor(Math.random() * neurons.length));
+    }
+    window.addEventListener(RECIPIENTS_CHANGED_EVENT, onRecipients);
+
+    function drawNeural(time: number, cosY: number, sinY: number, cosP: number, sinP: number, cx: number, cy: number, R: number, zoom: number, selected: string | null) {
+      const c = ctx!;
+      const dt = Math.min(64, Math.max(0, time - lastT));
+      lastT = time;
+
+      if (reduceMotion) {
+        act.fill(0.16);
+      } else {
+        const decay = Math.exp(-dt / 380);
+        for (let i = 0; i < act.length; i++) act[i] = act[i]! * decay;
+        for (let k = pulses.length - 1; k >= 0; k--) {
+          const p = pulses[k]!;
+          p.t += (dt / 1000) * p.speed;
+          if (p.t >= 1) {
+            const tgt = neurons[p.n]!.target;
+            pulses.splice(k, 1);
+            act[tgt] = 1;
+            if (p.gen < 4 && Math.random() < 0.7) fire(tgt, p.gen + 1);
+          }
+        }
+        if (time > nextIdle && pulses.length < 5) {
+          fire(Math.floor(Math.random() * neurons.length));
+          nextIdle = time + 450 + Math.random() * 700;
+        }
+        // Picking someone sets off the neurons nearest the patch of cortex that remembers them.
+        if (selected && selected !== lastSelected) {
+          const node = nodes.find((n) => n.person.id === selected);
+          if (node) {
+            neurons
+              .map((n, i) => ({ i, d: vdist(n.soma, node.anchor) }))
+              .sort((a, b) => a.d - b.d)
+              .slice(0, 3)
+              .forEach((o) => fire(o.i));
+          }
+        }
+      }
+      lastSelected = selected;
+
+      const zs = 0.7 + Math.sqrt(zoom) * 0.5;
+      const dim = selected ? 0.55 : 1;
+      const proj = (p: Vec3) => project(p, cosY, sinY, cosP, sinP, cx, cy, R);
+
+      // A faint cool light from the upper left, against the ember cortex.
+      const rim = c.createRadialGradient(cx - R * 0.3, cy - R * 0.35, 0, cx - R * 0.3, cy - R * 0.35, R * 1.4);
+      rim.addColorStop(0, "rgba(110, 190, 255, 0.07)");
+      rim.addColorStop(1, "rgba(110, 190, 255, 0)");
+      c.fillStyle = rim;
+      c.fillRect(0, 0, width, height);
+      c.lineCap = "round";
+      c.lineJoin = "round";
+
+      for (let i = 0; i < neurons.length; i++) {
+        const n = neurons[i]!;
+        const s = proj(n.soma);
+        const a = (0.1 + 0.9 * Math.pow((s.z + 1.1) / 2.2, 2)) * dim;
+        const f = act[i]!;
+        alphaOf[i] = a;
+
+        c.beginPath();
+        for (const path of n.dendrites) {
+          const q0 = proj(path[0]!);
+          c.moveTo(q0.sx, q0.sy);
+          for (let j = 1; j < path.length; j++) { const q = proj(path[j]!); c.lineTo(q.sx, q.sy); }
+        }
+        c.strokeStyle = `rgba(255, 170, 140, ${(0.32 + 0.45 * f) * a})`;
+        c.lineWidth = 0.9 * zs;
+        c.stroke();
+
+        const xy = axonXY[i]!;
+        c.beginPath();
+        for (let j = 0; j < n.axon.length; j++) {
+          const q = proj(n.axon[j]!);
+          xy[j * 2] = q.sx; xy[j * 2 + 1] = q.sy;
+          if (j === 0) c.moveTo(q.sx, q.sy); else c.lineTo(q.sx, q.sy);
+        }
+        c.strokeStyle = `rgba(255, 120, 150, ${(0.28 + 0.4 * f) * a})`;
+        c.lineWidth = 0.75 * zs;
+        c.stroke();
+
+        c.beginPath();
+        for (const b of n.boutons) {
+          const q0 = proj(b[0]!); const q1 = proj(b[1]!);
+          c.moveTo(q0.sx, q0.sy); c.lineTo(q1.sx, q1.sy);
+        }
+        c.strokeStyle = `rgba(255, 170, 140, ${(0.3 + 0.4 * f) * a})`;
+        c.lineWidth = 0.7 * zs;
+        c.stroke();
+        c.fillStyle = `rgba(255, 205, 185, ${0.8 * a})`;
+        for (const b of n.boutons) {
+          const q = proj(b[1]!);
+          c.beginPath(); c.arc(q.sx, q.sy, 1.1 * zs * q.k, 0, TAU); c.fill();
+        }
+
+        const r = (2.8 + 1.8 * f) * s.k * zs;
+        c.beginPath();
+        c.arc(s.sx, s.sy, r, 0, TAU);
+        c.fillStyle = `rgba(255, 226, 206, ${(0.5 + 0.5 * f) * a})`;
+        c.fill();
+        if (f > 0.04) {
+          const g = r * (3 + 4 * f);
+          c.globalAlpha = Math.min(1, f * a * 1.2);
+          c.drawImage(iceGlow, s.sx - g, s.sy - g, g * 2, g * 2);
+          c.globalAlpha = 1;
+        }
+      }
+
+      // Signals, drawn over the wiring: a bright head with a fading tail.
+      for (const p of pulses) {
+        const xy = axonXY[p.n]!;
+        const last = xy.length / 2 - 1;
+        const a = alphaOf[p.n]!;
+        const at = (t: number): [number, number] => {
+          const u = Math.max(0, Math.min(1, t)) * last;
+          const i0 = Math.min(last - 1, Math.floor(u));
+          const fr = u - i0;
+          return [xy[i0 * 2]! + (xy[i0 * 2 + 2]! - xy[i0 * 2]!) * fr, xy[i0 * 2 + 1]! + (xy[i0 * 2 + 3]! - xy[i0 * 2 + 1]!) * fr];
+        };
+        for (let j = 0; j < 7; j++) {
+          const t1 = p.t - j * 0.03;
+          if (t1 <= 0) break;
+          const [x0, y0] = at(t1 - 0.03);
+          const [x1, y1] = at(t1);
+          c.beginPath();
+          c.moveTo(x0, y0); c.lineTo(x1, y1);
+          c.strokeStyle = `rgba(170, 230, 255, ${(1 - j / 7) * 0.9 * a})`;
+          c.lineWidth = (2.2 - j * 0.2) * zs;
+          c.stroke();
+        }
+        const [hx, hy] = at(p.t);
+        const g = 7 * zs;
+        c.globalAlpha = Math.min(1, a * 1.3);
+        c.drawImage(iceGlow, hx - g, hy - g, g * 2, g * 2);
+        c.globalAlpha = 1;
+        c.beginPath();
+        c.arc(hx, hy, 1.4 * zs, 0, TAU);
+        c.fillStyle = `rgba(235, 250, 255, ${a})`;
+        c.fill();
+      }
+
+      // Electrodes: a silver shank into the neuron, a contact pad outside
+      // the cortex, and a ripple on the pad whenever its neuron fires.
+      for (const e of neural.electrodes) {
+        const f = act[e.neuron]!;
+        const a = alphaOf[e.neuron]!;
+        c.beginPath();
+        e.path.forEach((pt, j) => { const q = proj(pt); if (j === 0) c.moveTo(q.sx, q.sy); else c.lineTo(q.sx, q.sy); });
+        c.strokeStyle = `rgba(205, 228, 248, ${(0.6 + 0.3 * f) * a})`;
+        c.lineWidth = 1.1 * zs;
+        c.stroke();
+        c.beginPath();
+        e.wire.forEach((pt, j) => { const q = proj(pt); if (j === 0) c.moveTo(q.sx, q.sy); else c.lineTo(q.sx, q.sy); });
+        c.strokeStyle = `rgba(205, 228, 248, ${0.3 * a})`;
+        c.lineWidth = 0.8 * zs;
+        c.stroke();
+        const pp = proj(e.pad);
+        c.beginPath();
+        c.arc(pp.sx, pp.sy, 2.4 * zs * pp.k, 0, TAU);
+        c.fillStyle = `rgba(225, 240, 255, ${(0.55 + 0.4 * f) * a})`;
+        c.fill();
+        c.beginPath();
+        c.arc(pp.sx, pp.sy, 4.6 * zs * pp.k, 0, TAU);
+        c.strokeStyle = `rgba(150, 215, 255, ${0.35 * a})`;
+        c.lineWidth = 0.7 * zs;
+        c.stroke();
+        if (f > 0.1) {
+          c.beginPath();
+          c.arc(pp.sx, pp.sy, (4 + (1 - f) * 20 * zs) * pp.k, 0, TAU);
+          c.strokeStyle = `rgba(150, 220, 255, ${f * 0.6 * a})`;
+          c.stroke();
+        }
+      }
+    }
+
     let visible = true;
     const io = new IntersectionObserver(([entry]) => { visible = Boolean(entry?.isIntersecting); });
     io.observe(canvas);
@@ -393,14 +726,15 @@ export function RelationshipGraph({ journey }: { journey?: GraphJourney } = {}) 
         const depth = (q.z + 1.1) / 2.2; // 0 back .. 1 front
         // A slow wave of activity crossing the cortex front to back.
         const wave = 0.85 + 0.15 * Math.sin(p.z * 5 - pulse * 3 + p.x * 2);
-        const alpha = p.bright * (0.1 + 0.9 * depth * depth) * wave * 1.25;
+        const alpha = p.bright * (0.1 + 0.9 * depth * depth) * wave * 1.05;
         const r = EMBER[0] + (CORAL[0] - EMBER[0]) * (1 - p.tone);
         const g = EMBER[1] + (CORAL[1] - EMBER[1]) * (1 - p.tone) + 60 * p.bright * depth;
         const b = EMBER[2] + (CORAL[2] - EMBER[2]) * (1 - p.tone);
-        const size = p.size * q.k * (0.7 + state.zoom * 0.5);
+        const size = p.size * q.k * (0.7 + state.zoom * 0.5) * 0.78;
         ctx!.fillStyle = `rgba(${r | 0}, ${Math.min(255, g) | 0}, ${b | 0}, ${Math.min(1, alpha)})`;
         ctx!.fillRect(q.sx - size / 2, q.sy - size / 2, size, size);
       }
+      drawNeural(time, cosY, sinY, cosP, sinP, cx, cy, R, state.zoom, state.selectedId);
       ctx!.globalCompositeOperation = "source-over";
 
       // --- people ---------------------------------------------------
@@ -533,7 +867,7 @@ export function RelationshipGraph({ journey }: { journey?: GraphJourney } = {}) 
 
     let raf = 0;
     function loop(time: number) {
-      if (visible) draw(time);
+      if (visible && !document.hidden) draw(time);
       raf = requestAnimationFrame(loop);
     }
     raf = requestAnimationFrame(loop);
@@ -542,6 +876,7 @@ export function RelationshipGraph({ journey }: { journey?: GraphJourney } = {}) 
       cancelAnimationFrame(raf);
       ro.disconnect();
       io.disconnect();
+      window.removeEventListener(RECIPIENTS_CHANGED_EVENT, onRecipients);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
