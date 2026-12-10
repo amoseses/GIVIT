@@ -88,7 +88,9 @@ export default function Buddy() {
   const quiet = prefs.quiet || sessionQuiet;
   const hiddenRoute = HIDDEN_PATHS.has(path) || path.startsWith("/admin") || path.startsWith("/manager");
   const hidden = hiddenRoute || isBuddyHidden(prefs);
-  const canRoam = !isMobile && !reduced && !quiet;
+  // Dismissing speech bubbles only hushes the bubbles; Tag stays put only when
+  // asked to (quiet mode) or when the device asks for less motion.
+  const canRoam = !reduced && !prefs.quiet;
 
   // Where Tag sits while the panel is open: on its top-left edge.
   const perchX = panelOpen && !isMobile ? Math.max(12, window.innerWidth - PANEL_MARGIN - Math.min(PANEL_WIDTH, window.innerWidth - PANEL_MARGIN * 2) + 28) : null;
@@ -98,7 +100,6 @@ export default function Buddy() {
     dockInset: DOCK_INSET,
     canRoam,
     still: reduced,
-    playful: !reduced && !quiet,
     hold: panelOpen || Boolean(line) || menu,
     perchX,
     rootRef,
@@ -143,7 +144,10 @@ export default function Buddy() {
     measure();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
-    return () => { window.removeEventListener("scroll", schedule); window.removeEventListener("resize", schedule); if (frame) cancelAnimationFrame(frame); };
+    // Pages fill in after they load, which moves the footer without any scroll.
+    const grown = new ResizeObserver(schedule);
+    grown.observe(document.body);
+    return () => { grown.disconnect(); window.removeEventListener("scroll", schedule); window.removeEventListener("resize", schedule); if (frame) cancelAnimationFrame(frame); };
   }, [footerLift, path]);
   useEffect(() => {
     const target = panelOpen && !isMobile ? panelHeight() + PANEL_MARGIN - 12 + 2 : 0;
