@@ -30,6 +30,9 @@ type Props = {
   onApplyUpdate: () => void;
   onDismiss: () => void;
   onUndo: () => void;
+  /** Next steps once someone has been added. */
+  onSaveBirthday: (date: string) => Promise<boolean>;
+  onAddInterests: (name: string) => void;
 };
 
 function summary(c: PersonCandidate) {
@@ -45,9 +48,11 @@ const pill = "inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs fo
 const primary = `${pill} bg-givit-ember text-white hover:bg-givit-ember-hover`;
 const quiet = `${pill} bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground`;
 
-export function PersonSuggestionCard({ suggestion, isGuest, onSaveNew, onApplyUpdate, onDismiss, onUndo }: Props) {
+export function PersonSuggestionCard({ suggestion, isGuest, onSaveNew, onApplyUpdate, onDismiss, onUndo, onSaveBirthday, onAddInterests }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<PersonCandidate>(suggestion.candidate);
+  const [birthday, setBirthday] = useState("");
+  const [dateState, setDateState] = useState<"idle" | "saving" | "saved">("idle");
 
   if (suggestion.state === "dismissed") return null;
 
@@ -72,6 +77,43 @@ export function PersonSuggestionCard({ suggestion, isGuest, onSaveNew, onApplyUp
       );
     }
     const name = suggestion.savedName ?? displayName(suggestion.candidate);
+    // Added for real: carry on with the two things that make GIVIT useful for
+    // them, a date to remind you about and what they love.
+    if (!suggestion.pending) {
+      return (
+        <div className="w-fit max-w-full rounded-xl border border-border/50 bg-muted/30 px-3.5 py-3 text-xs text-muted-foreground sm:max-w-[85%]" role="status">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Check className="h-3.5 w-3.5 text-givit-ember" />
+            <span><strong className="font-semibold text-foreground">{name}</strong> is in My People.</span>
+            <Link href="/people" className="font-semibold text-givit-ember hover:underline">View</Link>
+          </p>
+          {dateState === "saved" ? (
+            <p className="mt-2">Birthday saved. I'll remind you ahead of it.</p>
+          ) : (
+            <form
+              className="mt-2.5 flex flex-wrap items-center gap-2"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!birthday) return;
+                setDateState("saving");
+                setDateState((await onSaveBirthday(birthday)) ? "saved" : "idle");
+              }}
+            >
+              <label className="flex flex-wrap items-center gap-2">
+                When's their birthday?
+                <input type="date" value={birthday} onChange={(e) => setBirthday(e.target.value)} className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-givit-ember/20" />
+              </label>
+              <button type="submit" disabled={!birthday || dateState === "saving"} className={primary}>{dateState === "saving" ? "Saving…" : "Remind me"}</button>
+            </form>
+          )}
+          {suggestion.candidate.interests.length === 0 && (
+            <button type="button" onClick={() => onAddInterests(name)} className={`${quiet} mt-2.5`}>
+              <Pencil className="h-3 w-3" /> Add what they love
+            </button>
+          )}
+        </div>
+      );
+    }
     return (
       <p className="flex w-fit max-w-[90%] flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-border/50 bg-muted/30 px-3 py-2 text-xs text-muted-foreground" role="status">
         <Check className="h-3.5 w-3.5 text-givit-ember" />
@@ -116,7 +158,7 @@ export function PersonSuggestionCard({ suggestion, isGuest, onSaveNew, onApplyUp
         <UserPlus className="mt-0.5 h-3.5 w-3.5 shrink-0 text-givit-ember" />
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">
-            Save {displayName(editing ? draft : suggestion.candidate)} to your people?
+            Add {displayName(editing ? draft : suggestion.candidate)} to My People?
           </p>
           {!editing && <p className="mt-0.5 leading-relaxed text-muted-foreground">{summary(suggestion.candidate) || "GIVIT will remember them for next time."}</p>}
         </div>
@@ -165,11 +207,11 @@ export function PersonSuggestionCard({ suggestion, isGuest, onSaveNew, onApplyUp
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {isGuest ? (
           <button type="button" disabled={busy} onClick={() => onSaveNew(editing ? draft : suggestion.candidate)} className={primary}>
-            Save (sign up free)
+            Add (sign up free)
           </button>
         ) : (
           <button type="button" disabled={busy} onClick={() => onSaveNew(editing ? draft : suggestion.candidate)} className={primary}>
-            {busy ? "Saving…" : "Save"}
+            {busy ? "Adding…" : "Add to My People"}
           </button>
         )}
         {!editing && (

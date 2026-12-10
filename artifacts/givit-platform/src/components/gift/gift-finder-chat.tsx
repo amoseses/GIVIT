@@ -13,7 +13,8 @@ import { productPhotoFallback } from "@/lib/product-photo";
 import { buildThemeBlock, detectTheme, findThemeResults, themeMessage, type ThemeBlock } from "@/lib/gift-theme";
 import { logError, trackUserEvent } from "@/lib/monitoring";
 import { useAuth } from "@/lib/auth/use-auth";
-import { getGiftOccasions, getGiftRecipients, saveGiftRecipient } from "@/lib/supabase/db";
+import { getGiftOccasions, getGiftRecipients, saveGiftOccasion, saveGiftRecipient } from "@/lib/supabase/db";
+import { scheduleOccasionNotifications } from "@/lib/hooks/use-recipients";
 import { nextOccurrenceDate } from "@/lib/date-utils";
 import { PeopleRow, PeopleMenu, suggestedPeople, type PickablePerson, type PersonSuggestionOption } from "@/components/gift/people-picker";
 import { parseBatchGiftRequest, runBatchGiftSearch, type BatchGiftPlan } from "@/lib/gift-batch";
@@ -835,7 +836,10 @@ export function GiftFinderChat({ initialQuery, variant = "page", initialPersonId
         themed.forEach((r) => shownIdsRef.current.add(r.id));
         trackUserEvent("ai_recommendation_generated", { queryLength: trimmed.length, resultCount: themed.length, tags: [theme.label] });
         const block = buildThemeBlock(theme);
-        setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, content: themeMessage(theme, RECIPIENT_KEYWORDS.find((k) => new RegExp("\\b" + k + "\\b", "i").test(trimmed)) ?? null, themed.length), results: themed, needsFollowUp: false, themeBlock: block, loading: false } : m)));
+        const noticed = makePersonSuggestion(trimmed, data.context.recipient);
+        // "Harry Potter" is the theme, not somebody to add.
+        const person = noticed && !(noticed.candidate.name && theme.label.toLowerCase().includes(noticed.candidate.name.toLowerCase())) ? noticed : undefined;
+        setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, content: themeMessage(theme, RECIPIENT_KEYWORDS.find((k) => new RegExp("\\b" + k + "\\b", "i").test(trimmed)) ?? null, themed.length), results: themed, needsFollowUp: false, themeBlock: block, personSuggestion: person, loading: false } : m)));
         setLoading(false);
         focusInput();
         return;
@@ -1007,9 +1011,27 @@ export function GiftFinderChat({ initialQuery, variant = "page", initialPersonId
     // Already confirmed: the next message about them shouldn't ask "still accurate?".
     confirmedRecipientIdsRef.current.add(person.id);
     activeRecipientRef.current = person;
-    patchSuggestion(messageId, { state: "saved", savedName: person.name });
+    patchSuggestion(messageId, { state: "saved", savedName: person.name, savedId: person.id });
     trackUserEvent("gift_ai_person_saved", { interests: candidate.interests.length, hasBudget: Boolean(candidate.budgetCents) });
     window.dispatchEvent(new CustomEvent("givit:buddy-celebrate"));
+  }
+
+  async function saveBirthday(suggestion: PersonSuggestion, date: string) {
+    if (!user || !suggestion.savedId) return false;
+    const { data, error } = await saveGiftOccasion({
+      user_id: user.id,
+      recipient_id: suggestion.savedId,
+      occasion: "Birthday",
+      occasion_date: date,
+      repeats_yearly: true,
+      approval_lead_days: 35,
+    });
+    if (error) { toast.error("Couldn't save that date. Try again."); return false; }
+    const reminderError = await scheduleOccasionNotifications(user.id, suggestion.savedId, suggestion.savedName ?? "Your person", { id: data?.id, label: "Birthday", date, leadDays: 35 });
+    if (reminderError) toast.error(reminderError);
+    trackUserEvent("gift_ai_person_birthday_saved", {});
+    window.dispatchEvent(new CustomEvent("givit:buddy-celebrate"));
+    return true;
   }
 
   async function applyPersonUpdate(messageId: string, suggestion: PersonSuggestion, auto = false) {
@@ -1238,6 +1260,8 @@ export function GiftFinderChat({ initialQuery, variant = "page", initialPersonId
                       onApplyUpdate={() => void applyPersonUpdate(msg.id, msg.personSuggestion!)}
                       onDismiss={() => patchSuggestion(msg.id, { state: "dismissed" })}
                       onUndo={() => void undoPersonUpdate(msg.id, msg.personSuggestion!)}
+                      onSaveBirthday={(date) => saveBirthday(msg.personSuggestion!, date)}
+                      onAddInterests={(name) => { setInput(`${name} loves `); focusInput(); }}
                     />
                   )}
                   {msg.batch && (

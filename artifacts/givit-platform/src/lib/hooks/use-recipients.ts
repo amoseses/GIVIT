@@ -68,7 +68,7 @@ function scheduledSurveySendAt(occasionDate: string, leadDays: number) {
 // occasion — every caller that adds or changes an occasion date must go
 // through this, or that occasion silently never gets an email/push
 // reminder even though the UI looks like it saved fine.
-async function scheduleOccasionNotifications(
+export async function scheduleOccasionNotifications(
   userId: string,
   recipientId: string,
   recipientName: string,

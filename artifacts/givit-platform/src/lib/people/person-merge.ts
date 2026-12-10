@@ -137,6 +137,60 @@ function labelled(text: string, label: string) {
   return m?.[1]?.trim() ?? "";
 }
 
+// ---- spotting a name -----------------------------------------------------
+// Words that sit where a name could and are not one.
+const NOT_A_FIRST_NAME = new Set([
+  ...NOT_NAMES, ...RELATIONSHIPS,
+  "is", "was", "who", "he", "she", "they", "his", "their", "and", "or", "for", "with", "into", "of", "to", "in", "on", "at",
+  "loves", "love", "likes", "like", "enjoys", "has", "have", "had", "turns", "turning", "wants", "needs", "just", "really",
+  "also", "will", "got", "gets", "recently", "never", "always", "absolutely", "totally", "adores", "hates", "collects",
+  "plays", "graduated", "graduating", "retiring", "retired", "moved", "started", "getting", "having", "being", "does",
+  "christmas", "xmas", "birthday", "bday", "graduation", "wedding", "anniversary", "valentine", "valentines", "easter",
+  "halloween", "thanksgiving", "hanukkah", "diwali", "retirement", "housewarming", "secret", "santa", "new", "year",
+  "mother's", "father's", "mothers", "fathers", "day", "holiday", "holidays",
+  "january", "february", "march", "april", "june", "july", "august", "september", "october", "november", "december",
+  "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "tomorrow", "today", "next",
+  "i", "this", "that", "these", "those", "something", "anything", "everything", "gifts", "idea", "ideas", "under", "around",
+  "about", "each", "everyone", "everybody", "people", "couple", "family", "baby", "dog", "cat", "kids", "girls", "boys",
+  "men", "women", "guy", "girl", "man", "woman", "someone's", "myself", "work", "office", "school", "home", "fun", "free",
+  "amazon", "etsy", "target", "lego", "apple", "nintendo", "disney", "marvel", "gift", "hi", "hey", "hello", "please", "thanks",
+]);
+
+function asName(raw: string | undefined): string | null {
+  const word = (raw ?? "").replace(/['’]s$/i, "").trim();
+  if (!/^[A-Za-z][A-Za-z'’-]{1,20}$/.test(word)) return null;
+  if (NOT_A_FIRST_NAME.has(word.toLowerCase())) return null;
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+/**
+ * The first person's name this message mentions, if it clearly mentions one:
+ * "my sister Emma", "for Jake", "named priya", "Sam loves chess",
+ * "Nina's birthday". Lowercase names only count in the unmistakable shapes.
+ */
+export function findNameInMessage(text: string): { name: string; relationship: string | null } | null {
+  const rels = RELATIONSHIPS.join("|");
+  const after = "(?=\\s*(?:,|\\.|!|\\?|$|\\bwho\\b|\\bis\\b|\\bloves?\\b|\\blikes?\\b|\\benjoys?\\b|\\bhas\\b|\\bturns\\b|\\bturning\\b|\\band\\b|\\bunder\\b|\\$|['’]s\\b))";
+  const mine = text.match(new RegExp(`\\b(?:my|our)\\s+(${rels})\\s*,?\\s+([A-Za-z][A-Za-z'’-]{1,20}?)${after}`, "i"));
+  const fromMine = asName(mine?.[2]);
+  if (mine && fromMine) {
+    const rel = mine[1]!.toLowerCase();
+    return { name: fromMine, relationship: SYNONYMS[rel] ?? rel };
+  }
+  const patterns: RegExp[] = [
+    /\b(?:named|called)\s+([A-Za-z][A-Za-z'’-]{1,20})\b/i,
+    /\b(?:[Ff]or|[Ss]hopping for|[Gg]ift to)\s+([A-Z][a-z'’-]{1,20})\b/,
+    /\bfor\s+([a-z][a-z'-]{2,20})\s*,?\s+(?:who|he|she|they)\b/,
+    /(?:^|[.!?]\s+)([A-Z][a-z'’-]{1,20})\s+(?:loves|likes|enjoys|is into|is turning|turns|wants|collects|is obsessed)\b/,
+    /\b([A-Za-z][a-z'-]{2,20})['’]s\s+(?:birthday|bday|graduation|wedding|anniversary|retirement)\b/,
+  ];
+  for (const pattern of patterns) {
+    const name = asName(text.match(pattern)?.[1]);
+    if (name) return { name, relationship: null };
+  }
+  return null;
+}
+
 /**
  * What this one message says about a person. `who` is the chat's running idea of
  * who the conversation is about (a name, a relationship, or null); the facts
@@ -170,7 +224,16 @@ export function candidateFromMessage(text: string, who: string | null): PersonCa
     age = ageMatch ? (ageMatch[1] ?? ageMatch[2] ?? null) : null;
   }
 
-  const parsed = parseRecipientPhrase(phrase);
+  let parsed = parseRecipientPhrase(phrase);
+  // A name said in this message wins over the conversation's running idea of
+  // who it is about, and only takes a relationship said alongside it.
+  const named = isBrief ? null : findNameInMessage(text);
+  if (named) {
+    const lower = text.toLowerCase();
+    const said = RELATIONSHIPS.find((r) => new RegExp(`\\b${r}\\b`).test(lower));
+    const carried = parsed.name?.toLowerCase() === named.name.toLowerCase() ? parsed.relationship : null;
+    parsed = { name: named.name, relationship: named.relationship ?? (said ? SYNONYMS[said] ?? said : null) ?? carried };
+  }
   const relationship = parsed.relationship ?? briefRelationship;
   if (!parsed.name && !relationship) return null;
   // A name, or at least one real fact, is what makes it worth remembering;
@@ -181,8 +244,12 @@ export function candidateFromMessage(text: string, who: string | null): PersonCa
 
 export function matchPerson(c: PersonCandidate, saved: SavedPerson[]): PersonMatch {
   if (c.name) {
-    const hit = saved.find((p) => p.name.trim().toLowerCase() === c.name!.trim().toLowerCase());
-    return hit ? { type: "match", person: hit } : { type: "new" };
+    const wanted = c.name.trim().toLowerCase();
+    const hit = saved.find((p) => p.name.trim().toLowerCase() === wanted);
+    if (hit) return { type: "match", person: hit };
+    // "Emma" when "Emma Smith" is saved: not sure enough to write to, but
+    // certainly not worth offering to add a second one.
+    return saved.some((p) => p.name.trim().toLowerCase().split(/\s+/)[0] === wanted) ? { type: "ambiguous" } : { type: "new" };
   }
   const rel = canonicalRelationship(c.relationship);
   if (!rel) return { type: "new" };
