@@ -64,7 +64,7 @@ export function useBuddyBrain(opts: BrainOptions) {
   const playing = useRef<AnimationPlaybackControls[]>([]);
   const lastActivity = useRef(Date.now());
   const fastScrollUntil = useRef(0);
-  const nextBigAt = useRef(Date.now() + rand(12_000, 25_000));
+  const nextBigAt = useRef(Date.now() + rand(2_000, 4_000));
   const lastFlipAt = useRef(0);
   const pointer = useRef({ x: -9999, y: -9999 });
   const lastLookAt = useRef(0);
@@ -76,6 +76,7 @@ export function useBuddyBrain(opts: BrainOptions) {
   const epoch = useRef(0);
   const locked = useRef(false);
   const lastGreetAt = useRef(0);
+  const lastKeyAt = useRef(0);
   const tiltTimer = useRef(0);
   const greetFnRef = useRef<() => void>(() => {});
   const setAction = (a: BrainAction) => { if (!locked.current) setActionRaw(a); };
@@ -84,8 +85,18 @@ export function useBuddyBrain(opts: BrainOptions) {
   const minX = () => EDGE_PAD;
   const maxX = () => dockX();
 
-  const track = (c: AnimationPlaybackControls) => { playing.current.push(c); return c; };
+  const track = (c: AnimationPlaybackControls) => { playing.current.push(c); if (playing.current.length > 40) playing.current.splice(0, 20); return c; };
   const stopAll = () => { playing.current.forEach((c) => c.stop()); playing.current = []; };
+  // Wait for a move to end. framer-motion never resolves `finished` for an
+  // animation that was stopped or replaced (a drag, a celebrate), and waiting
+  // on it froze Tag for good, so the clock is the backstop.
+  const settle = (c: AnimationPlaybackControls, seconds: number) => {
+    track(c);
+    return new Promise<void>((resolve) => {
+      const timeout = window.setTimeout(resolve, seconds * 1000 + 120);
+      void (c as unknown as { finished: Promise<unknown> }).finished.then(() => { window.clearTimeout(timeout); resolve(); });
+    });
+  };
 
   // ---- placement: dock, perch, resize ------------------------------------
   useEffect(() => {
@@ -146,12 +157,13 @@ export function useBuddyBrain(opts: BrainOptions) {
     };
     window.addEventListener("pointermove", onPointer, { passive: true });
     window.addEventListener("pointerdown", touch, { passive: true });
-    window.addEventListener("keydown", touch);
+    const onKey = () => { lastKeyAt.current = Date.now(); touch(); };
+    window.addEventListener("keydown", onKey);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       window.removeEventListener("pointermove", onPointer);
       window.removeEventListener("pointerdown", touch);
-      window.removeEventListener("keydown", touch);
+      window.removeEventListener("keydown", onKey);
       window.removeEventListener("scroll", onScroll);
     };
   }, []);
@@ -180,7 +192,7 @@ export function useBuddyBrain(opts: BrainOptions) {
     const greetRef = greetFnRef;
     const blocked = () =>
       document.hidden || busy.current || locked.current || asleepRef.current || o.current.hold ||
-      typingSomewhere() || modalOpen() || Date.now() < fastScrollUntil.current || nearCursor();
+      (typingSomewhere() && Date.now() - lastKeyAt.current < 6000) || modalOpen() || Date.now() < fastScrollUntil.current || nearCursor();
 
     // A small squash on landing: the whole point of every move below.
     const land = (depth = 0.82) => { track(animate(scaleY, [1, depth, 1.05, 1], { duration: 0.32, times: [0, 0.3, 0.65, 1] })); };
@@ -190,7 +202,7 @@ export function useBuddyBrain(opts: BrainOptions) {
       const e = epoch.current;
       setAction("hop");
       track(animate(scaleY, [1, 1.1, 1, 0.84, 1], { duration: 0.46, times: [0, 0.25, 0.6, 0.85, 1] }));
-      await track(animate(y, [0, -18, 0], { duration: 0.46, ease: "easeOut" })).finished.catch(() => {});
+      await settle(animate(y, [0, -18, 0], { duration: 0.46, ease: "easeOut" }), 0.46);
       if (e !== epoch.current) return;
       setAction("idle");
       busy.current = false;
@@ -202,7 +214,7 @@ export function useBuddyBrain(opts: BrainOptions) {
       const e = epoch.current;
       setAction("hop");
       track(animate(scaleY, [1, 1.08, 0.82, 1.04, 0.9, 1.02, 0.95, 1], { duration: 1, times: [0, 0.14, 0.3, 0.42, 0.6, 0.72, 0.88, 1] }));
-      await track(animate(y, [0, -26, 0, -16, 0, -8, 0], { duration: 1, ease: "easeOut" })).finished.catch(() => {});
+      await settle(animate(y, [0, -26, 0, -16, 0, -8, 0], { duration: 1, ease: "easeOut" }), 1);
       if (e !== epoch.current) return;
       setAction("idle");
       busy.current = false;
@@ -214,7 +226,7 @@ export function useBuddyBrain(opts: BrainOptions) {
       const e = epoch.current;
       setAction("dance");
       track(animate(rotate, [0, -11, 11, -11, 11, -7, 7, 0], { duration: 1.3, ease: "easeInOut" }));
-      await track(animate(y, [0, -12, 0, -12, 0, -12, 0, -9, 0], { duration: 1.3, ease: "easeOut" })).finished.catch(() => {});
+      await settle(animate(y, [0, -12, 0, -12, 0, -12, 0, -9, 0], { duration: 1.3, ease: "easeOut" }), 1.3);
       if (e !== epoch.current) return;
       rotate.set(0);
       land(0.9);
@@ -227,9 +239,38 @@ export function useBuddyBrain(opts: BrainOptions) {
       busy.current = true;
       const e = epoch.current;
       track(animate(rotate, [0, -9, 8, -4, 0], { duration: 0.55, ease: "easeInOut" }));
-      await track(animate(y, [0, -10, 0], { duration: 0.4, ease: "easeOut" })).finished.catch(() => {});
+      await settle(animate(y, [0, -10, 0], { duration: 0.4, ease: "easeOut" }), 0.4);
       if (e !== epoch.current) return;
       rotate.set(0);
+      busy.current = false;
+    }
+
+    // Big springy jumps that carry him across the page, two or three in a row.
+    async function leap() {
+      const span = maxX() - minX();
+      let target = minX() + Math.random() * span;
+      // Make it worth watching: at least a good stride away.
+      if (Math.abs(target - x.get()) < 180) target = x.get() > minX() + span / 2 ? Math.max(minX(), x.get() - 320) : Math.min(maxX(), x.get() + 320);
+      const distance = target - x.get();
+      if (Math.abs(distance) < 60) return bounce();
+      busy.current = true;
+      const e = epoch.current;
+      setFacing(distance > 0 ? "right" : "left");
+      const jumps = Math.min(3, Math.max(2, Math.round(Math.abs(distance) / 160)));
+      const from = x.get();
+      for (let i = 1; i <= jumps; i++) {
+        setAction("hop");
+        const high = rand(55, 105);
+        track(animate(scaleY, [0.8, 1.12, 1, 1, 0.78, 1], { duration: 0.62, times: [0, 0.18, 0.4, 0.8, 0.9, 1] }));
+        track(animate(x, from + (distance * i) / jumps, { duration: 0.56, ease: "linear" }));
+        track(animate(rotate, [0, distance > 0 ? 14 : -14, 0], { duration: 0.56, ease: "easeInOut" }));
+        await settle(animate(y, [0, -high, 0], { duration: 0.56, ease: "easeInOut" }), 0.56);
+        if (e !== epoch.current || dead.current) return;
+        await wait(90);
+        if (e !== epoch.current || dead.current) return;
+      }
+      rotate.set(0);
+      setAction("idle");
       busy.current = false;
     }
 
@@ -242,7 +283,7 @@ export function useBuddyBrain(opts: BrainOptions) {
       setAction(speed > 200 ? "dash" : "walk");
       // A little skip in his step while he walks.
       const bob = speed <= 200 && !o.current.still ? track(animate(y, [0, -5, 0], { duration: 0.36, repeat: Infinity, ease: "easeOut" })) : null;
-      await track(animate(x, target, { duration: Math.abs(target - from) / speed, ease: "linear" })).finished.catch(() => {});
+      await settle(animate(x, target, { duration: Math.abs(target - from) / speed, ease: "linear" }), Math.abs(target - from) / speed);
       if (e !== epoch.current) return;
       bob?.stop();
       y.set(0);
@@ -267,11 +308,11 @@ export function useBuddyBrain(opts: BrainOptions) {
       const dir = Math.random() < 0.5 ? 1 : -1;
       const double = Math.random() < 0.25;
       const t = double ? 1.05 : 0.75;
-      await track(animate(scaleY, [1, 0.76], { duration: 0.14, ease: "easeOut" })).finished.catch(() => {});
+      await settle(animate(scaleY, [1, 0.76], { duration: 0.14, ease: "easeOut" }), 0.14);
       if (e !== epoch.current) return;
       track(animate(y, [0, double ? -72 : -50, 0], { duration: t, ease: "easeInOut" }));
       track(animate(scaleY, [0.76, 1.12, 1, 1, 0.8, 1], { duration: t, times: [0, 0.2, 0.4, 0.8, 0.9, 1] }));
-      await track(animate(rotate, 360 * dir * (double ? 2 : 1), { duration: t, ease: "easeInOut" })).finished.catch(() => {});
+      await settle(animate(rotate, 360 * dir * (double ? 2 : 1), { duration: t, ease: "easeInOut" }), t);
       if (e !== epoch.current) return;
       rotate.set(0);
       setAction("idle");
@@ -292,7 +333,7 @@ export function useBuddyBrain(opts: BrainOptions) {
       setAction("somersault");
       track(animate(x, target, { duration: 1, ease: "easeInOut" }));
       track(animate(y, [0, -34, 0], { duration: 1, ease: "easeInOut" }));
-      await track(animate(rotate, 360 * dir, { duration: 1, ease: "easeInOut" })).finished.catch(() => {});
+      await settle(animate(rotate, 360 * dir, { duration: 1, ease: "easeInOut" }), 1);
       if (e !== epoch.current) return;
       rotate.set(0);
       land();
@@ -319,20 +360,21 @@ export function useBuddyBrain(opts: BrainOptions) {
       const now = Date.now();
       const r = o.current;
       if (now >= nextBigAt.current && (r.canRoam || r.playful)) {
-        nextBigAt.current = now + rand(9_000, 20_000);
+        nextBigAt.current = now + rand(5_000, 11_000);
         const roll = Math.random();
-        const flipOk = !r.still && now - lastFlipAt.current > 20_000;
+        const flipOk = !r.still && now - lastFlipAt.current > 9_000;
         if (!r.canRoam) {
           // Phones: no travelling, but he still flips and dances where he is.
           if (roll < 0.4 && flipOk) return somersault();
           if (roll < 0.7) return dance();
           return bounce();
         }
-        if (roll < 0.17 && flipOk) return somersault();
-        if (roll < 0.31 && flipOk) return cartwheel();
-        if (roll < 0.42) return dash();
-        if (roll < 0.5) return peek();
-        if (roll < 0.62 && !r.still) return dance();
+        if (roll < 0.34 && !r.still) return leap();
+        if (roll < 0.48 && flipOk) return somersault();
+        if (roll < 0.62 && flipOk) return cartwheel();
+        if (roll < 0.70) return dash();
+        if (roll < 0.76) return peek();
+        if (roll < 0.86 && !r.still) return dance();
         const span = maxX() - minX();
         const target = minX() + Math.random() * span;
         return walkTo(target);
@@ -347,7 +389,7 @@ export function useBuddyBrain(opts: BrainOptions) {
 
     (async () => {
       while (!dead.current) {
-        await wait(rand(4500, 9000));
+        await wait(rand(2200, 5000));
         if (dead.current) break;
         if (blocked()) continue;
         try { await step(); } catch { busy.current = false; setAction("idle"); }
@@ -438,12 +480,12 @@ export function useBuddyBrain(opts: BrainOptions) {
     } else {
       track(animate(rotate, 0, { type: "spring", stiffness: 200, damping: 12 }));
     }
-    await track(animate(lift, 0, { duration: fall, ease: "easeIn" })).finished.catch(() => {});
+    await settle(animate(lift, 0, { duration: fall, ease: "easeIn" }), fall);
     if (e !== epoch.current) return;
     rotate.set(0);
     if (!still && h >= 4) {
       track(animate(scaleY, [1, 0.62, 1.1, 0.92, 1], { duration: 0.5, times: [0, 0.2, 0.5, 0.75, 1] }));
-      await track(animate(y, [0, -Math.min(34, 8 + h * 0.1), 0, -6, 0], { duration: 0.6, ease: "easeOut" })).finished.catch(() => {});
+      await settle(animate(y, [0, -Math.min(34, 8 + h * 0.1), 0, -6, 0], { duration: 0.6, ease: "easeOut" }), 0.6);
       if (e !== epoch.current) return;
     }
     locked.current = false;
