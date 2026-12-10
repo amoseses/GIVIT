@@ -116,7 +116,11 @@ export default function Buddy() {
       const root = rootRef.current;
       const inner = innerRef.current;
       const squash = squashRef.current;
-      if (root) root.style.transform = `translate3d(${brain.x.get()}px, ${brain.y.get() - Math.max(footerLift.get(), panelLift.get()) - brain.lift.get()}px, 0)`;
+      // His own height off the floor is capped so a footer scrolling in under
+      // him can never push him off the top of the screen.
+      const floor = Math.max(footerLift.get(), panelLift.get());
+      const raised = Math.max(floor, Math.min(floor + brain.lift.get(), window.innerHeight - 12 - size * 1.09 - 100));
+      if (root) root.style.transform = `translate3d(${brain.x.get()}px, ${brain.y.get() - raised}px, 0)`;
       // Turns over around his middle; squashes against his feet.
       if (inner) inner.style.transform = `rotate(${brain.rotate.get()}deg)`;
       if (squash) squash.style.transform = `scaleY(${brain.scaleY.get()})`;
@@ -125,7 +129,7 @@ export default function Buddy() {
     const stops = [brain.x, brain.y, brain.rotate, brain.scaleY, brain.lift, footerLift, panelLift].map((mv) => mv.on("change", apply));
     return () => stops.forEach((off) => off());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hidden]);
+  }, [hidden, size]);
   useEffect(() => {
     let frame = 0;
     const measure = () => {

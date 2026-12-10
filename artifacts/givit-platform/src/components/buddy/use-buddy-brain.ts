@@ -76,6 +76,8 @@ export function useBuddyBrain(opts: BrainOptions) {
   const epoch = useRef(0);
   const locked = useRef(false);
   const lastGreetAt = useRef(0);
+  // The trip to the top of the screen is the showpiece, so it is rationed.
+  const lastClimbAt = useRef(Date.now() - 40_000);
   const lastKeyAt = useRef(0);
   const tiltTimer = useRef(0);
   const greetFnRef = useRef<() => void>(() => {});
@@ -97,6 +99,21 @@ export function useBuddyBrain(opts: BrainOptions) {
       void (c as unknown as { finished: Promise<unknown> }).finished.then(() => { window.clearTimeout(timeout); resolve(); });
     });
   };
+
+  // His panel, speech bubble and menu all sit above him, so if one opens while
+  // he is up high he drops whatever he was doing and comes straight down.
+  useEffect(() => {
+    if (!opts.hold || locked.current || lift.get() < 4) return;
+    epoch.current += 1;
+    stopAll();
+    busy.current = false;
+    y.set(0);
+    rotate.set(0);
+    scaleY.set(1);
+    setActionRaw("idle");
+    track(animate(lift, 0, { duration: opts.still ? 0 : 0.35, ease: "easeIn" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opts.hold]);
 
   // ---- placement: dock, perch, resize ------------------------------------
   useEffect(() => {
@@ -274,6 +291,100 @@ export function useBuddyBrain(opts: BrainOptions) {
       busy.current = false;
     }
 
+    // Run up, flop onto his belly, skid across the floor, spring back up.
+    async function bellySlide() {
+      const from = x.get();
+      const dir = from > (minX() + maxX()) / 2 ? -1 : 1;
+      const target = Math.min(maxX(), Math.max(minX(), from + dir * rand(240, 440)));
+      if (Math.abs(target - from) < 140) return leap();
+      busy.current = true;
+      const e = epoch.current;
+      const low = o.current.size * 0.22;
+      setFacing(dir > 0 ? "right" : "left");
+      setAction("dash");
+      await settle(animate(x, from + dir * 56, { duration: 0.3, ease: "easeIn" }), 0.3);
+      if (e !== epoch.current) return;
+      setAction("somersault");
+      track(animate(rotate, 84 * dir, { duration: 0.24, ease: "easeOut" }));
+      track(animate(y, [0, -20, low], { duration: 0.3, ease: "easeInOut" }));
+      await settle(animate(x, target, { duration: 1, ease: [0.15, 0.75, 0.3, 1] }), 1);
+      if (e !== epoch.current) return;
+      await wait(380);
+      if (e !== epoch.current) return;
+      track(animate(rotate, 0, { type: "spring", stiffness: 230, damping: 13 }));
+      await settle(animate(y, [low, -24, 0], { duration: 0.45, ease: "easeOut" }), 0.45);
+      if (e !== epoch.current) return;
+      land();
+      setAction("idle");
+      busy.current = false;
+    }
+
+    // Reasons to cut a trip short and get back to the floor.
+    const footerShowing = () => (document.querySelector("footer")?.getBoundingClientRect().top ?? Infinity) < window.innerHeight;
+    const shouldComeDown = () =>
+      o.current.hold || modalOpen() || footerShowing() || Date.now() < fastScrollUntil.current ||
+      (typingSomewhere() && Date.now() - lastKeyAt.current < 6000);
+
+    // Dive back to the floor, turning over on the way, and bounce.
+    async function dive(e: number) {
+      const h = lift.get();
+      const t = Math.min(0.85, 0.28 + Math.sqrt(Math.max(0, h)) / 40);
+      setAction("somersault");
+      track(animate(rotate, 360 * (Math.random() < 0.5 ? 1 : -1), { duration: t, ease: "easeIn" }));
+      await settle(animate(lift, 0, { duration: t, ease: "easeIn" }), t);
+      if (e !== epoch.current) return;
+      lift.set(0);
+      rotate.set(0);
+      land(0.65);
+      await settle(animate(y, [0, -20, 0, -6, 0], { duration: 0.5, ease: "easeOut" }), 0.5);
+      if (e !== epoch.current) return;
+      setAction("idle");
+      busy.current = false;
+    }
+
+    // Hop up the side of the screen, stroll along the top, flip, dive down.
+    async function climb() {
+      const top = window.innerHeight - 12 - o.current.size * 1.09 - 130;
+      if (top < 220 || footerShowing()) return leap();
+      lastClimbAt.current = Date.now();
+      const e = epoch.current;
+      const goRight = x.get() > (minX() + maxX()) / 2;
+      await walkTo(goRight ? maxX() : minX(), 170);
+      if (e !== epoch.current || dead.current) return;
+      busy.current = true;
+      for (let i = 1; i <= 3; i++) {
+        if (shouldComeDown()) return dive(e);
+        setAction("hop");
+        track(animate(scaleY, [0.78, 1.14, 1, 0.86, 1], { duration: 0.5, times: [0, 0.25, 0.6, 0.85, 1] }));
+        track(animate(y, [0, -26, 0], { duration: 0.48, ease: "easeInOut" }));
+        await settle(animate(lift, (top * i) / 3, { duration: 0.48, ease: "easeOut" }), 0.48);
+        if (e !== epoch.current || dead.current) return;
+        await wait(160);
+        if (e !== epoch.current || dead.current) return;
+      }
+      // Along the top: walk, a couple of hops, walk on.
+      const dir = goRight ? -1 : 1;
+      const far = Math.min(maxX(), Math.max(minX(), x.get() + dir * rand(0.45, 0.75) * (maxX() - minX())));
+      const mid = (x.get() + far) / 2;
+      setFacing(dir > 0 ? "right" : "left");
+      for (const [leg, target] of [mid, far].entries()) {
+        if (shouldComeDown()) return dive(e);
+        setAction("walk");
+        const seconds = Math.min(5, Math.abs(target - x.get()) / 130);
+        const bob = track(animate(y, [0, -5, 0], { duration: 0.36, repeat: Infinity, ease: "easeOut" }));
+        await settle(animate(x, target, { duration: seconds, ease: "linear" }), seconds);
+        bob.stop();
+        if (e !== epoch.current || dead.current) return;
+        y.set(0);
+        if (leg === 0) {
+          setAction("hop");
+          await settle(animate(y, [0, -30, 0, -22, 0], { duration: 0.75, ease: "easeInOut" }), 0.75);
+          if (e !== epoch.current || dead.current) return;
+        }
+      }
+      return dive(e);
+    }
+
     async function walkTo(target: number, speed = 70) {
       const from = x.get();
       if (Math.abs(target - from) < 24) return;
@@ -369,12 +480,14 @@ export function useBuddyBrain(opts: BrainOptions) {
           if (roll < 0.7) return dance();
           return bounce();
         }
-        if (roll < 0.34 && !r.still) return leap();
-        if (roll < 0.48 && flipOk) return somersault();
-        if (roll < 0.62 && flipOk) return cartwheel();
-        if (roll < 0.70) return dash();
-        if (roll < 0.76) return peek();
-        if (roll < 0.86 && !r.still) return dance();
+        if (!r.still && now - lastClimbAt.current > 60_000 && Math.random() < 0.35) return climb();
+        if (roll < 0.22 && !r.still) return leap();
+        if (roll < 0.40 && !r.still) return bellySlide();
+        if (roll < 0.54 && flipOk) return somersault();
+        if (roll < 0.68 && flipOk) return cartwheel();
+        if (roll < 0.76) return dash();
+        if (roll < 0.82) return peek();
+        if (roll < 0.90 && !r.still) return dance();
         const span = maxX() - minX();
         const target = minX() + Math.random() * span;
         return walkTo(target);
@@ -389,7 +502,7 @@ export function useBuddyBrain(opts: BrainOptions) {
 
     (async () => {
       while (!dead.current) {
-        await wait(rand(2200, 5000));
+        await wait(rand(3000, 6500));
         if (dead.current) break;
         if (blocked()) continue;
         try { await step(); } catch { busy.current = false; setAction("idle"); }
