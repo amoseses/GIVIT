@@ -14,7 +14,6 @@ type TeamMember = { name: string; title: string; photo: string; zoom?: number };
 const TEAM: TeamMember[] = [
   { name: "Atticus Moes", title: "Chief Executive Officer", photo: "/team/atticus.jpg" },
   { name: "Abhiram Kaakarla", title: "Co-Chief Executive Officer", photo: "/team/abhiram.jpg" },
-  { name: "Swanith Vuppalapati", title: "Chief Technology Officer", photo: "/team/swanith.jpg" },
   { name: "Revant Palivela", title: "Chief Financial Officer", photo: "/team/revant.jpg" },
 ];
 
@@ -48,7 +47,7 @@ export default function AboutPage() {
       <Reveal variant="triangle">
         <section className="pb-16">
           <h2 className="mb-6 text-center font-serif text-xl font-bold text-givit-ink">Our team</h2>
-          <div className="stagger-children grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="stagger-children mx-auto grid max-w-sm gap-6 sm:max-w-none sm:grid-cols-3">
             {TEAM.map((member) => (
               <div
                 key={member.name}
@@ -57,8 +56,8 @@ export default function AboutPage() {
                 <div className="aspect-[4/5] w-full overflow-hidden bg-givit-sand">
                   <TeamPhoto member={member} />
                 </div>
-                <div className="p-4">
-                  <p className="font-semibold text-givit-ink">{member.name}</p>
+                <div className="p-4 text-center">
+                  <p className="text-base font-semibold text-givit-ink">{member.name}</p>
                   <p className="text-xs text-muted-foreground">{member.title}</p>
                 </div>
               </div>
