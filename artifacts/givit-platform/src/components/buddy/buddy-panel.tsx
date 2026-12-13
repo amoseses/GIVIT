@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef } from "react";
-import { Maximize2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Maximize2, MessageCircle, MessageCircleOff, X } from "lucide-react";
 import { GiftFinderChat } from "@/components/gift/gift-finder-chat";
 import { Drawer, DrawerContent, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
 import { BuddyCharacter, type TagOutfit } from "./buddy-character";
-import { PANEL_MARGIN, PANEL_WIDTH, panelHeight, type BuddyOpenDetail } from "./buddy-events";
+import { PANEL_MARGIN, PANEL_WIDTH, bubblesOn, panelHeight, setBubbles, type BuddyOpenDetail } from "./buddy-events";
 
 // Tag's chat. The same GiftFinderChat as /gift (never a fork), in its
 // single-column "panel" variant: people row, save cards, savings tags and the
@@ -24,6 +24,7 @@ type Props = {
 
 function Body({ detail, openKey, outfit, onClose, onExpand, onLoadingChange, mobile }: Omit<Props, "open">) {
   const { product, personName } = detail;
+  const [bubbles, setBubblesShown] = useState(bubblesOn);
   const chips = useMemo(() => {
     if (!product) return [];
     const list = [
@@ -45,6 +46,16 @@ function Body({ detail, openKey, outfit, onClose, onExpand, onLoadingChange, mob
           <p className="text-sm font-semibold leading-tight text-foreground">Tag</p>
           <p className="truncate text-[11px] leading-tight text-muted-foreground">GIVIT's gift finder</p>
         </div>
+        <button
+          type="button"
+          onClick={() => { setBubbles(!bubbles); setBubblesShown(!bubbles); }}
+          aria-pressed={bubbles}
+          aria-label={bubbles ? "Turn speech bubbles off" : "Turn speech bubbles on"}
+          title={bubbles ? "Speech bubbles are on" : "Speech bubbles are off"}
+          className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
+        >
+          {bubbles ? <MessageCircle className="h-4 w-4" /> : <MessageCircleOff className="h-4 w-4" />}
+        </button>
         <button type="button" onClick={onExpand} className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground">
           <Maximize2 className="h-3.5 w-3.5" /> Expand
         </button>

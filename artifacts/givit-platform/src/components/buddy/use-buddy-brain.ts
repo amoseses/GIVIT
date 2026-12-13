@@ -723,7 +723,7 @@ export function useBuddyBrain(opts: BrainOptions) {
     async function step() {
       const now = Date.now();
       const r = o.current;
-      // Quiet mode and reduced motion: he stays where he is.
+      // Reduced motion: he stays where he is.
       if (!r.canRoam) return;
       if (now < nextBigAt.current) {
         const roll = Math.random();

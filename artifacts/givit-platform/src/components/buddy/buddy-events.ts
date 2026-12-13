@@ -36,7 +36,7 @@ export function celebrateBuddy() {
 // ---- preferences (localStorage `givit:buddy`) ------------------------------
 
 export type BuddyPrefs = {
-  /** No walking, flips or bubbles; Tag just sits in the corner. */
+  /** No speech bubbles. He still moves; "hidden" is how to get rid of him. */
   quiet: boolean;
   /** Tag is gone entirely until switched back on in Account > Preferences. */
   hidden: boolean;
@@ -62,6 +62,21 @@ export function writeBuddyPrefs(patch: Partial<BuddyPrefs>) {
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* private mode: lasts until reload */ }
   window.dispatchEvent(new Event(BUDDY_PREFS_EVENT));
   return next;
+}
+
+// Dismissing three bubbles also hushes them until the tab is closed.
+const SESSION_HUSH = "givit:buddy:quiet";
+
+export function bubblesOn() {
+  try { if (sessionStorage.getItem(SESSION_HUSH) === "true") return false; } catch { /* ignore */ }
+  return !readBuddyPrefs().quiet;
+}
+
+export function setBubbles(on: boolean) {
+  if (on) {
+    try { sessionStorage.removeItem(SESSION_HUSH); sessionStorage.removeItem("givit:buddy:dismissed"); } catch { /* ignore */ }
+  }
+  writeBuddyPrefs({ quiet: !on });
 }
 
 export function isBuddyHidden(p: BuddyPrefs, now = Date.now()) {

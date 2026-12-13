@@ -7,7 +7,7 @@ import { pickBuddyLine, type BuddyLine } from "./buddy-lines";
 import { useBuddyBrain } from "./use-buddy-brain";
 import {
   BUDDY_CELEBRATE_EVENT, BUDDY_OPEN_EVENT, BUDDY_PREFS_EVENT,
-  PANEL_MARGIN, PANEL_WIDTH, PRODUCT_DRAG_TYPE, isBuddyHidden, panelHeight, readBuddyPrefs, writeBuddyPrefs,
+  PANEL_MARGIN, PANEL_WIDTH, PRODUCT_DRAG_TYPE, isBuddyHidden, setBubbles, panelHeight, readBuddyPrefs, writeBuddyPrefs,
   type BuddyOpenDetail, type BuddyPrefs, type BuddyProduct,
 } from "./buddy-events";
 import { useSeason } from "@/lib/season";
@@ -88,9 +88,9 @@ export default function Buddy() {
   const quiet = prefs.quiet || sessionQuiet;
   const hiddenRoute = HIDDEN_PATHS.has(path) || path.startsWith("/admin") || path.startsWith("/manager");
   const hidden = hiddenRoute || isBuddyHidden(prefs);
-  // Dismissing speech bubbles only hushes the bubbles; Tag stays put only when
-  // asked to (quiet mode) or when the device asks for less motion.
-  const canRoam = !reduced && !prefs.quiet;
+  // "Quiet" is only ever about speech bubbles. Tag stays put just for people
+  // whose device asks for less motion.
+  const canRoam = !reduced;
 
   // Where Tag sits while the panel is open: on its top-left edge.
   const perchX = panelOpen && !isMobile ? Math.max(12, window.innerWidth - PANEL_MARGIN - Math.min(PANEL_WIDTH, window.innerWidth - PANEL_MARGIN * 2) + 28) : null;
@@ -224,6 +224,15 @@ export default function Buddy() {
   const lastBubbleAt = useRef(Date.now() - (BUBBLE_GAP_MS - 8000));
   const dismissals = useRef(session.get<number>("givit:buddy:dismissed", 0));
   const needsFirstPerson = Boolean(user && profile && recipients.length === 0);
+  // Switching bubbles back on (menu, his chat or Account) lifts the hush too.
+  useEffect(() => {
+    const sync = () => {
+      setSessionQuiet(session.get("givit:buddy:quiet", false));
+      dismissals.current = session.get<number>("givit:buddy:dismissed", 0);
+    };
+    window.addEventListener(BUDDY_PREFS_EVENT, sync);
+    return () => window.removeEventListener(BUDDY_PREFS_EVENT, sync);
+  }, []);
   const inputs = useRef({ path, user, recipients, season, needsFirstPerson });
   inputs.current = { path, user, recipients, season, needsFirstPerson };
 
@@ -383,7 +392,7 @@ export default function Buddy() {
             className="buddy-bubble absolute bottom-full right-0 z-10 mb-2 w-44 overflow-hidden rounded-xl border border-border bg-card py-1 text-xs shadow-xl"
           >
             {[
-              { label: quiet ? "Quiet mode: on" : "Quiet mode", run: () => writeBuddyPrefs({ quiet: !prefs.quiet }) },
+              { label: quiet ? "Turn speech bubbles on" : "Turn speech bubbles off", run: () => setBubbles(quiet) },
               { label: "Hide for today", run: () => writeBuddyPrefs({ hiddenUntil: Date.now() + 86_400_000 }) },
               { label: "Hide Tag", run: () => writeBuddyPrefs({ hidden: true }) },
             ].map((item) => (

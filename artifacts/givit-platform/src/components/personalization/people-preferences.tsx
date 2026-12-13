@@ -2,13 +2,13 @@ import { useState } from "react";
 
 import { Switch } from "@/components/ui/switch";
 import { getAutoUpdatePeople, setAutoUpdatePeople } from "@/lib/people/people-prefs";
-import { isBuddyHidden, readBuddyPrefs, writeBuddyPrefs } from "@/components/buddy/buddy-events";
+import { bubblesOn, isBuddyHidden, readBuddyPrefs, setBubbles, writeBuddyPrefs } from "@/components/buddy/buddy-events";
 
 // Account-level switches for how GIVIT looks after the people you shop for.
 export function PeoplePreferences() {
   const [autoUpdate, setAutoUpdate] = useState(getAutoUpdatePeople);
   const [tagOn, setTagOn] = useState(() => !isBuddyHidden(readBuddyPrefs()));
-  const [tagQuiet, setTagQuiet] = useState(() => readBuddyPrefs().quiet);
+  const [bubbles, setBubblesShown] = useState(bubblesOn);
   return (
     <div className="space-y-6">
     <div className="flex items-start justify-between gap-6">
@@ -33,11 +33,11 @@ export function PeoplePreferences() {
         <label className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
           <input
             type="checkbox"
-            checked={tagQuiet}
-            onChange={(e) => { setTagQuiet(e.target.checked); writeBuddyPrefs({ quiet: e.target.checked }); }}
+            checked={bubbles}
+            onChange={(e) => { setBubblesShown(e.target.checked); setBubbles(e.target.checked); }}
             className="h-4 w-4 accent-[var(--givit-ember)]"
           />
-          Quiet mode: no walking around or speech bubbles
+          Let Tag show speech bubbles
         </label>
       </div>
       <Switch
