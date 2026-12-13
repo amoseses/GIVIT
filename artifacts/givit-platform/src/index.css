@@ -542,20 +542,19 @@ html, body {
 .tag { display: block; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.28)); }
 .tag * { transform-box: fill-box; }
 .tag-all { transform-origin: 50% 100%; animation: tag-breathe 3.6s ease-in-out infinite; }
-.tag-eyes { transform-origin: 50% 50%; animation: tag-blink 4.5s infinite; }
-.tag-bow { transform-origin: 50% 100%; transition: transform 300ms ease; }
+.tag-eyes { transform-box: fill-box; transform-origin: 50% 50%; animation: tag-blink 4.5s infinite; }
+.tag-bow { transform-box: fill-box; transform-origin: 50% 100%; transition: transform 300ms ease; }
 .tag-talk .tag-bow, .tag-celebrate .tag-bow { animation: tag-perk 600ms ease-in-out infinite; }
 .tag-sleep .tag-bow { transform: rotate(14deg) translateY(2px); }
 .tag-sleep .tag-all { animation-duration: 5.5s; }
-.tag-leg { transform-origin: 50% 0%; }
+.tag-leg { transform-box: fill-box; transform-origin: 50% 10%; }
 .tag-walk .tag-legL { animation: tag-step 360ms ease-in-out infinite; }
 .tag-walk .tag-legR { animation: tag-step 360ms ease-in-out infinite reverse; }
 .tag-walk .tag-all { animation: tag-waddle 360ms ease-in-out infinite; }
-.tag-walk .tag-box, .tag-walk .tag-string { animation: tag-drag 360ms ease-in-out infinite; transform-origin: 20% 0%; }
 .tag-talk .tag-mouth-talk { transform-origin: 50% 50%; animation: tag-chat 300ms ease-in-out infinite; }
 .tag-zzz .z1 { animation: tag-z 2.4s ease-in-out infinite; }
 .tag-zzz .z2 { animation: tag-z 2.4s ease-in-out 1.2s infinite; }
-.tag-spark { transform-origin: 50% 50%; animation: tag-spark 900ms ease-out infinite; }
+.tag-spark { transform-box: fill-box; transform-origin: 50% 50%; animation: tag-spark 900ms ease-out infinite; }
 .tag-spark.s2 { animation-delay: 150ms; }
 .tag-spark.s3 { animation-delay: 300ms; }
 @keyframes tag-breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.03); } }
@@ -563,7 +562,6 @@ html, body {
 @keyframes tag-perk { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-6deg) translateY(-1px); } }
 @keyframes tag-step { 0%, 100% { transform: rotate(18deg); } 50% { transform: rotate(-18deg); } }
 @keyframes tag-waddle { 0%, 100% { transform: rotate(-3deg) translateY(0); } 50% { transform: rotate(3deg) translateY(-2px); } }
-@keyframes tag-drag { 0%, 100% { transform: rotate(4deg); } 50% { transform: rotate(-6deg); } }
 @keyframes tag-chat { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.4); } }
 @keyframes tag-z { 0% { opacity: 0; transform: translate(0, 4px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(4px, -8px); } }
 @keyframes tag-spark { 0% { opacity: 0; transform: translateY(6px) scale(0.3); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-12px) scale(1.2) rotate(40deg); } }
@@ -579,17 +577,38 @@ html, body {
 .buddy-panel { animation: buddy-panel-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; transform-origin: 90% 100%; }
 @keyframes buddy-panel-in { from { opacity: 0; transform: translateY(14px) scale(0.96); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .buddy-panel { animation: none !important; } }
-.tag-flow { transform-origin: 50% 50%; animation: tag-flow 2.8s ease-in-out infinite; }
-.tag-flowB { animation-delay: -1.4s; animation-direction: reverse; }
-.tag-walk .tag-flow { animation-duration: 0.7s; }
-.tag-arm { transform-origin: 50% 15%; }
+/* Arms swing from the shoulder. Positive turns raise the left, negative the right. */
+.tag-arm { transform-box: fill-box; }
+.tag-armL { transform-origin: 85% 12%; animation: tag-swayL 2.4s ease-in-out infinite; }
+.tag-armR { transform-origin: 15% 12%; animation: tag-swayR 2.4s ease-in-out infinite; }
 .tag-walk .tag-armL { animation: tag-step 360ms ease-in-out infinite reverse; }
 .tag-walk .tag-armR { animation: tag-step 360ms ease-in-out infinite; }
-.tag-celebrate .tag-armL { animation: tag-cheerL 420ms ease-in-out infinite; }
-.tag-celebrate .tag-armR { animation: tag-cheerR 420ms ease-in-out infinite; }
-@keyframes tag-flow { 0%, 100% { transform: rotate(-5deg) scaleX(1); } 50% { transform: rotate(6deg) scaleX(1.08) translateY(-1px); } }
-@keyframes tag-cheerL { 0%, 100% { transform: rotate(-140deg); } 50% { transform: rotate(-115deg); } }
-@keyframes tag-cheerR { 0%, 100% { transform: rotate(140deg); } 50% { transform: rotate(115deg); } }
+.tag-celebrate .tag-armL, .tag-jump .tag-armL, .tag-pop .tag-armL { animation: tag-cheerL 420ms ease-in-out infinite; }
+.tag-celebrate .tag-armR, .tag-jump .tag-armR, .tag-pop .tag-armR { animation: tag-cheerR 420ms ease-in-out infinite; }
+.tag-float .tag-armL, .tag-swing .tag-armL { animation: none; transform: rotate(106deg); }
+.tag-float .tag-armR, .tag-swing .tag-armR { animation: none; transform: rotate(-106deg); }
+.tag-throw .tag-armR { animation: tag-throw 420ms ease-out both; }
+.tag-float .tag-legL, .tag-swing .tag-legL, .tag-jump .tag-legL { animation: tag-dangle 420ms ease-in-out infinite; }
+.tag-float .tag-legR, .tag-swing .tag-legR, .tag-jump .tag-legR { animation: tag-dangle 420ms ease-in-out infinite reverse; }
+@keyframes tag-swayL { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(10deg); } }
+@keyframes tag-swayR { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-10deg); } }
+@keyframes tag-throw { 0% { transform: rotate(0); } 35% { transform: rotate(40deg); } 70%, 100% { transform: rotate(-116deg); } }
+@keyframes tag-cheerL { 0%, 100% { transform: rotate(112deg); } 50% { transform: rotate(82deg); } }
+@keyframes tag-cheerR { 0%, 100% { transform: rotate(-112deg); } 50% { transform: rotate(-82deg); } }
+/* The lid: tips up when delighted, flies off when he pops. */
+.tag-lid { transform-box: fill-box; transform-origin: 8% 100%; transition: transform 240ms cubic-bezier(.3, 1.6, .5, 1); }
+.tag-celebrate .tag-lid, .tag-catch .tag-lid { transform: translateY(-5px) rotate(-9deg); }
+.tag-pop .tag-lid { transform-origin: 50% 50%; animation: tag-lid-pop 1.15s cubic-bezier(.3, .7, .4, 1) both; }
+@keyframes tag-lid-pop { 0% { transform: none; } 40% { transform: translateY(-30px) rotate(-200deg); } 75% { transform: translateY(-8px) rotate(-360deg); } 100% { transform: translateY(0) rotate(-360deg); } }
+.tag-confetti rect { transform-box: fill-box; transform-origin: 50% 50%; animation: tag-burst 1.1s ease-out both; }
+@keyframes tag-burst { 0% { opacity: 0; transform: translate(0, 0) scale(0.3); } 15% { opacity: 1; } 70% { opacity: 1; transform: translate(var(--dx), var(--dy)) rotate(220deg); } 100% { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 26px)) rotate(360deg); } }
+.tag-chute { transform-box: fill-box; transform-origin: 50% 100%; animation: tag-chute-open 340ms cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes tag-chute-open { from { transform: scale(0.15); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+/* A button with Tag standing on it gets depth, and squashes as he lands. */
+.tag-ledge { translate: 0 -2px; box-shadow: 0 6px 0 rgba(120, 30, 16, 0.5), 0 16px 26px rgba(0, 0, 0, 0.3) !important; animation: tag-stomp 560ms cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes tag-stomp { 0% { transform: none; } 28% { transform: perspective(420px) rotateX(24deg) translateY(7px) scale(0.95); } 62% { transform: perspective(420px) rotateX(-9deg) translateY(-3px) scale(1.02); } 100% { transform: none; } }
+/* He stays in front of the page, but never over a dialog. */
+body:has([role="dialog"]:not([data-buddy-panel])) .givit-buddy { z-index: 45; }
 .gold-spark { position: absolute; left: 0; top: 0; height: 6px; width: 6px; margin: -3px; border-radius: 9999px; background: #ffd166; box-shadow: 0 0 8px #ffd166; opacity: 0; animation: gold-spark 900ms ease-out forwards; }
 @keyframes gold-spark { 0% { opacity: 1; transform: rotate(var(--a)) translateX(10px) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(54px) scale(0.2); } }
 @keyframes gold-hop { 0% { transform: translateY(14px); } 45% { transform: translateY(-20px); } 100% { transform: translateY(0); } }

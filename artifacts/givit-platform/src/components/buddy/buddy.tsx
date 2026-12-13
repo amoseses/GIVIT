@@ -23,8 +23,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 const BuddyPanel = lazy(() => import("./buddy-panel"));
 
 const HIDDEN_PATHS = new Set(["/login", "/signup", "/forgot-password", "/reset-password", "/auth-callback"]);
-const SIZE_DESKTOP = 56;
-const SIZE_MOBILE = 44;
+const SIZE_DESKTOP = 66;
+const SIZE_MOBILE = 50;
 const DOCK_INSET = 76; // clears the feedback button in the corner
 const BUBBLE_GAP_MS = 90_000;
 const BUBBLE_MAX_PER_PAGE = 3;
@@ -95,7 +95,18 @@ export default function Buddy() {
   // Where Tag sits while the panel is open: on its top-left edge.
   const perchX = panelOpen && !isMobile ? Math.max(12, window.innerWidth - PANEL_MARGIN - Math.min(PANEL_WIDTH, window.innerWidth - PANEL_MARGIN * 2) + 28) : null;
 
+  // ---- vertical lift: above the footer, and onto the panel's edge ----------
+  const footerLift = useMotionValue(0);
+  const panelLift = useMotionValue(0);
+
   const brain = useBuddyBrain({
+    // Measured live: mid-scroll the stored value is still a frame behind.
+    floor: () => {
+      const top = document.querySelector("footer")?.getBoundingClientRect().top ?? window.innerHeight;
+      const overlap = Math.max(0, Math.min(420, window.innerHeight - top));
+      if (Math.abs(overlap - footerLift.get()) >= 2) footerLift.set(overlap);
+      return Math.max(overlap, panelLift.get());
+    },
     size,
     dockInset: DOCK_INSET,
     canRoam,
@@ -105,13 +116,11 @@ export default function Buddy() {
     rootRef,
   });
 
-  // ---- vertical lift: above the footer, and onto the panel's edge ----------
-  const footerLift = useMotionValue(0);
-  const panelLift = useMotionValue(0);
   // The motion values drive plain elements directly: no motion components,
   // so none of framer-motion's renderer ships with Tag.
   const innerRef = useRef<HTMLDivElement>(null);
   const squashRef = useRef<HTMLDivElement>(null);
+  const ribbonRef = useRef<SVGSVGElement>(null);
   useEffect(() => {
     const apply = () => {
       const root = rootRef.current;
@@ -120,14 +129,29 @@ export default function Buddy() {
       // His own height off the floor is capped so a footer scrolling in under
       // him can never push him off the top of the screen.
       const floor = Math.max(footerLift.get(), panelLift.get());
-      const raised = Math.max(floor, Math.min(floor + brain.lift.get(), window.innerHeight - 12 - size * 1.09 - 100));
+      const raised = Math.max(floor, Math.min(floor + brain.lift.get() + brain.kick.get(), window.innerHeight - 16 - size * 1.09));
       if (root) root.style.transform = `translate3d(${brain.x.get()}px, ${brain.y.get() - raised}px, 0)`;
       // Turns over around his middle; squashes against his feet.
       if (inner) inner.style.transform = `rotate(${brain.rotate.get()}deg)`;
       if (squash) squash.style.transform = `scaleY(${brain.scaleY.get()})`;
+      // The thrown ribbon runs from his hand to wherever its end has got to.
+      const ribbon = ribbonRef.current;
+      if (ribbon) {
+        const out = brain.ribbonOn.get() > 0;
+        ribbon.style.opacity = out ? "1" : "0";
+        if (out) {
+          const hx = brain.x.get() + size / 2;
+          const hy = window.innerHeight - 12 - raised + brain.y.get() - size * 0.6;
+          const tx = brain.ribbonX.get();
+          const ty = brain.ribbonY.get();
+          const d = `M ${hx} ${hy} Q ${(hx + tx) / 2 + (ty - hy) * 0.14} ${(hy + ty) / 2 - (tx - hx) * 0.14} ${tx} ${ty}`;
+          ribbon.querySelectorAll("path[data-strand]").forEach((path) => path.setAttribute("d", d));
+          ribbon.querySelector("g")?.setAttribute("transform", `translate(${tx} ${ty})`);
+        }
+      }
     };
     apply();
-    const stops = [brain.x, brain.y, brain.rotate, brain.scaleY, brain.lift, footerLift, panelLift].map((mv) => mv.on("change", apply));
+    const stops = [brain.x, brain.y, brain.rotate, brain.scaleY, brain.lift, brain.kick, brain.ribbonX, brain.ribbonY, brain.ribbonOn, footerLift, panelLift].map((mv) => mv.on("change", apply));
     return () => stops.forEach((off) => off());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hidden, size]);
@@ -188,7 +212,13 @@ export default function Buddy() {
 
   // A route change closes the little bubble and starts a fresh page-view count.
   const pageRef = useRef({ since: Date.now(), shown: 0 });
-  useEffect(() => { pageRef.current = { since: Date.now(), shown: 0 }; setLine(null); setMenu(false); }, [path]);
+  useEffect(() => {
+    pageRef.current = { since: Date.now(), shown: 0 };
+    setLine(null);
+    setMenu(false);
+    brain.arrive();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
 
   // ---- speech bubbles ---------------------------------------------------------
   const lastBubbleAt = useRef(Date.now() - (BUBBLE_GAP_MS - 8000));
@@ -311,6 +341,8 @@ export default function Buddy() {
     if (brain.asleep && !panelOpen) return "sleep";
     if (catching || brain.action === "carried" || brain.action === "fall") return "catch";
     if (brain.action === "celebrate" || brain.action === "dance") return "celebrate";
+    if (brain.action === "throw" || brain.action === "swing" || brain.action === "float" || brain.action === "pop") return brain.action;
+    if (brain.action === "jump" || brain.action === "hop") return "jump";
     if (thinking) return "think";
     if (line) return "talk";
     if (brain.action === "walk" || brain.action === "dash") return "walk";
@@ -323,9 +355,17 @@ export default function Buddy() {
 
   return (
     <>
+      <svg ref={ribbonRef} className="givit-buddy pointer-events-none fixed inset-0 z-[54] h-full w-full" style={{ opacity: 0 }} aria-hidden="true">
+        <path data-strand fill="none" stroke="#f2ac2e" strokeWidth="6" strokeLinecap="round" />
+        <path data-strand fill="none" stroke="#ffe9a8" strokeWidth="2" strokeLinecap="round" />
+        <g>
+          <path d="M0 0 C -6 -13, -20 -12, -16 -3 C -13 3, -5 3, 0 0 C 5 3, 13 3, 16 -3 C 20 -12, 6 -13, 0 0 Z" fill="#ffc94a" stroke="#d98a17" strokeWidth="1.2" />
+          <circle r="4" fill="#ffe08a" stroke="#d98a17" strokeWidth="1.2" />
+        </g>
+      </svg>
       <div
         ref={rootRef}
-        className="givit-buddy fixed bottom-3 left-0 z-[45] will-change-transform"
+        className="givit-buddy fixed bottom-3 left-0 z-[55] will-change-transform"
         style={{ width: size }}
       >
         <BuddyBubble
@@ -373,7 +413,7 @@ export default function Buddy() {
             onDragOver={(e) => { if (acceptsDrag(e)) e.preventDefault(); }}
             onDragLeave={() => setCatching(false)}
             onDrop={onDrop}
-            className="relative -m-3 block cursor-grab touch-none select-none active:cursor-grabbing rounded-2xl p-3 outline-none focus-visible:ring-2 focus-visible:ring-givit-ember focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="relative -mx-3 -mt-3 block cursor-grab touch-none select-none active:cursor-grabbing rounded-2xl px-3 pt-3 outline-none focus-visible:ring-2 focus-visible:ring-givit-ember focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             style={{ width: size + 24 }}
           >
             <BuddyCharacter mood={mood} outfit={season.tagOutfit} facing={brain.facing} look={brain.look} size={size} />

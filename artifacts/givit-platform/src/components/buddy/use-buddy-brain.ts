@@ -7,7 +7,7 @@ import { animate, useMotionValue, type AnimationPlaybackControls } from "framer-
 // transform (x / y / rotate / scaleY) that runs on the compositor; between
 // moves a single timeout is pending. Everything pauses while the tab is hidden.
 
-export type BrainAction = "idle" | "walk" | "hop" | "somersault" | "dash" | "peek" | "celebrate" | "dance" | "carried" | "fall";
+export type BrainAction = "idle" | "walk" | "hop" | "somersault" | "dash" | "peek" | "celebrate" | "dance" | "carried" | "jump" | "throw" | "swing" | "float" | "pop" | "fall";
 
 export type BrainOptions = {
   size: number;
@@ -22,6 +22,8 @@ export type BrainOptions = {
   hold: boolean;
   /** Sit at this x instead of the dock (on the panel's top edge). */
   perchX: number | null;
+  /** How far off the bottom the footer or panel is already holding him. */
+  floor: () => number;
   /** The element, for reading where Tag is when looking at the cursor. */
   rootRef: React.RefObject<HTMLElement | null>;
 };
@@ -62,8 +64,16 @@ export function useBuddyBrain(opts: BrainOptions) {
   const dead = useRef(false);
   const playing = useRef<AnimationPlaybackControls[]>([]);
   const lastActivity = useRef(Date.now());
-  const fastScrollUntil = useRef(0);
-  const nextBigAt = useRef(Date.now() + rand(2_000, 4_000));
+  // The button he is standing on, if any.
+  const ledge = useRef<HTMLElement | null>(null);
+  const lastGrappleAt = useRef(Date.now() - 7_000);
+  // The gift ribbon he throws: where its far end is, and whether it is out.
+  const ribbonX = useMotionValue(0);
+  const ribbonY = useMotionValue(0);
+  const ribbonOn = useMotionValue(0);
+  // Extra height from riding the page while it scrolls.
+  const kick = useMotionValue(0);
+  const nextBigAt = useRef(Date.now() + rand(1_000, 2_200));
   const lastFlipAt = useRef(0);
   const pointer = useRef({ x: -9999, y: -9999 });
   const lastLookAt = useRef(0);
@@ -88,7 +98,9 @@ export function useBuddyBrain(opts: BrainOptions) {
   const maxX = () => dockX();
 
   const track = (c: AnimationPlaybackControls) => { playing.current.push(c); if (playing.current.length > 40) playing.current.splice(0, 20); return c; };
-  const stopAll = () => { playing.current.forEach((c) => c.stop()); playing.current = []; };
+  const stepOff = () => { ledge.current?.classList.remove("tag-ledge"); ledge.current = null; };
+  const stepOn = (el: HTMLElement) => { stepOff(); ledge.current = el; el.classList.add("tag-ledge"); };
+  const stopAll = () => { playing.current.forEach((c) => c.stop()); playing.current = []; ribbonOn.set(0); stepOff(); };
   // Wait for a move to end. framer-motion never resolves `finished` for an
   // animation that was stopped or replaced (a drag, a celebrate), and waiting
   // on it froze Tag for good, so the clock is the backstop.
@@ -103,7 +115,7 @@ export function useBuddyBrain(opts: BrainOptions) {
   // His panel, speech bubble and menu all sit above him, so if one opens while
   // he is up high he drops whatever he was doing and comes straight down.
   useEffect(() => {
-    if (!opts.hold || locked.current || lift.get() < 4) return;
+    if (!opts.hold || locked.current || (lift.get() < 4 && !ribbonOn.get())) return;
     epoch.current += 1;
     stopAll();
     busy.current = false;
@@ -171,7 +183,6 @@ export function useBuddyBrain(opts: BrainOptions) {
       const speed = (Math.abs(window.scrollY - lastScrollY) / dt) * 1000;
       lastScrollY = window.scrollY;
       lastScrollT = now;
-      if (speed > 1800) fastScrollUntil.current = Date.now() + 900;
     };
     window.addEventListener("pointermove", onPointer, { passive: true });
     window.addEventListener("pointerdown", touch, { passive: true });
@@ -184,6 +195,51 @@ export function useBuddyBrain(opts: BrainOptions) {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("scroll", onScroll);
     };
+  }, []);
+
+  // ---- riding the scroll --------------------------------------------------
+  // He never stops for a scroll. He jogs and hops in step with the page (one
+  // hop for every couple of hundred pixels), and if he is standing on a button
+  // he stays on it until it leaves the screen.
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let travelled = 0;
+    let heading = -1;
+    let stopTimer = 0;
+    const onScroll = () => {
+      const dy = Math.max(-140, Math.min(140, window.scrollY - lastY));
+      lastY = window.scrollY;
+      if (!dy || locked.current || !o.current.canRoam || o.current.hold) return;
+      const el = ledge.current;
+      if (el) {
+        const top = el.getBoundingClientRect().top;
+        const next = window.innerHeight - 15 - top - o.current.floor();
+        if (el.isConnected && next > 0 && top > o.current.size * 1.2) { lift.set(next); return; }
+        epoch.current += 1;
+        stopAll();
+        busy.current = false;
+        rotate.set(0);
+        setActionRaw("jump");
+        track(animate(lift, 0, { duration: 0.4, ease: "easeIn" }));
+      }
+      travelled += Math.abs(dy);
+      kick.set(Math.abs(Math.sin((travelled / 220) * Math.PI)) * Math.min(46, 12 + Math.abs(dy) * 0.6));
+      if (!busy.current) {
+        let next = x.get() + heading * Math.abs(dy) * 0.3;
+        if (next <= minX() || next >= maxX()) { heading = -heading; next = Math.min(maxX(), Math.max(minX(), next)); }
+        x.set(next);
+        setFacing(heading > 0 ? "right" : "left");
+        setAction("walk");
+      }
+      window.clearTimeout(stopTimer);
+      stopTimer = window.setTimeout(() => {
+        track(animate(kick, 0, { type: "spring", stiffness: 320, damping: 14 }));
+        if (!busy.current) { setAction("idle"); track(animate(scaleY, [1, 0.8, 1.06, 1], { duration: 0.34 })); }
+      }, 130);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { window.clearTimeout(stopTimer); window.removeEventListener("scroll", onScroll); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ---- sleep -------------------------------------------------------------
@@ -211,7 +267,7 @@ export function useBuddyBrain(opts: BrainOptions) {
     const greetRef = greetFnRef;
     const blocked = () =>
       document.hidden || busy.current || locked.current || asleepRef.current || o.current.hold ||
-      (typingSomewhere() && Date.now() - lastKeyAt.current < 6000) || modalOpen() || Date.now() < fastScrollUntil.current || nearCursor();
+      (typingSomewhere() && Date.now() - lastKeyAt.current < 6000) || modalOpen() || nearCursor();
 
     // A small squash on landing: the whole point of every move below.
     const land = (depth = 0.82) => { track(animate(scaleY, [1, depth, 1.05, 1], { duration: 0.32, times: [0, 0.3, 0.65, 1] })); };
@@ -314,7 +370,7 @@ export function useBuddyBrain(opts: BrainOptions) {
     // Reasons to cut a trip short and get back to the floor.
     const footerShowing = () => (document.querySelector("footer")?.getBoundingClientRect().top ?? Infinity) < window.innerHeight;
     const shouldComeDown = () =>
-      o.current.hold || modalOpen() || footerShowing() || Date.now() < fastScrollUntil.current ||
+      o.current.hold || modalOpen() ||
       (typingSomewhere() && Date.now() - lastKeyAt.current < 6000);
 
     // Dive back to the floor, turning over on the way, and bounce.
@@ -375,6 +431,180 @@ export function useBuddyBrain(opts: BrainOptions) {
         }
       }
       return dive(e);
+    }
+
+    const maxLift = () => Math.max(0, window.innerHeight - 12 - o.current.size * 1.09 - 110);
+    const handY = () => window.innerHeight - 12 - o.current.floor() - lift.get() - o.current.size * 0.6;
+
+    // Drift home under a parachute.
+    async function parachute(e: number) {
+      const h = lift.get();
+      if (h < 90) return dive(e);
+      const t = Math.min(2.4, 0.9 + h / 340);
+      const from = x.get();
+      const keep = (v: number) => Math.min(maxX(), Math.max(minX(), v));
+      setAction("float");
+      track(animate(rotate, [0, 11, -11, 8, -6, 0], { duration: t, ease: "easeInOut" }));
+      track(animate(x, [from, keep(from + 46), keep(from - 34), keep(from + 18)], { duration: t, ease: "easeInOut" }));
+      await settle(animate(lift, 0, { duration: t, ease: "linear" }), t);
+      if (e !== epoch.current) return;
+      lift.set(0);
+      rotate.set(0);
+      land(0.7);
+      setAction("idle");
+      busy.current = false;
+    }
+
+    // Lob a gift ribbon up, catch hold of it, get reeled in and swing.
+    async function grapple(throws = 1) {
+      if (window.innerHeight < 420 || footerShowing()) return leap();
+      lastGrappleAt.current = Date.now();
+      busy.current = true;
+      const e = epoch.current;
+      const gone = () => e !== epoch.current || dead.current;
+      const s = o.current.size;
+      for (let i = 0; i < throws; i++) {
+        const target = somewhereElse(220, 460);
+        const dir = target > x.get() ? 1 : -1;
+        const anchorY = window.innerHeight * rand(0.2, 0.42);
+        setFacing(dir > 0 ? "right" : "left");
+        setAction("throw");
+        ribbonX.set(x.get() + s / 2);
+        ribbonY.set(handY());
+        ribbonOn.set(1);
+        track(animate(scaleY, [1, 0.78, 1.1, 1], { duration: 0.44 }));
+        track(animate(ribbonX, target + s / 2 + dir * 26, { duration: 0.34, ease: "easeOut" }));
+        await settle(animate(ribbonY, anchorY, { duration: 0.34, ease: "easeOut" }), 0.34);
+        if (gone()) return;
+        await wait(170);
+        if (gone()) return;
+        setAction("swing");
+        const high = Math.min(maxLift(), Math.max(60, window.innerHeight - 12 - o.current.floor() - anchorY - s * 1.5));
+        track(animate(rotate, [0, 40 * dir, -10 * dir, 0], { duration: 0.66, ease: "easeInOut" }));
+        track(animate(x, target, { duration: 0.6, ease: [0.55, 0, 0.3, 1] }));
+        await settle(animate(lift, high, { duration: 0.6, ease: [0.6, 0, 0.3, 1] }), 0.6);
+        if (gone()) return;
+        const swung = (v: number) => Math.min(maxX(), Math.max(minX(), v));
+        track(animate(rotate, [0, -24 * dir, 17 * dir, -8 * dir, 0], { duration: 0.95, ease: "easeInOut" }));
+        await settle(animate(x, [target, swung(target + 44 * dir), swung(target - 24 * dir), target], { duration: 0.95, ease: "easeInOut" }), 0.95);
+        if (gone()) return;
+        ribbonOn.set(0);
+      }
+      return Math.random() < 0.55 ? parachute(e) : dive(e);
+    }
+
+    // Anything on screen he could stand on: real buttons with room above them
+    // that nothing else is covering.
+    function findLedges() {
+      const need = o.current.size * 1.2;
+      return Array.from(document.querySelectorAll<HTMLElement>("main button, main a[href]")).filter((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width < 60 || r.width > 460 || r.height < 24 || r.height > 90) return false;
+        if (r.top < need || r.bottom > window.innerHeight - 8 || r.left < 0 || r.right > window.innerWidth) return false;
+        if (window.innerHeight - 15 - r.top - o.current.floor() < 12) return false;
+        const css = getComputedStyle(el);
+        const solid = el.tagName === "BUTTON" || (parseFloat(css.borderTopLeftRadius) >= 6 && (css.backgroundColor !== "rgba(0, 0, 0, 0)" || css.backgroundImage !== "none" || parseFloat(css.borderTopWidth) > 0));
+        if (!solid) return false;
+        const seen = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return Boolean(seen && (el === seen || el.contains(seen)));
+      });
+    }
+
+    // One arcing jump to a spot at a given height.
+    async function jumpTo(targetX: number, targetLift: number) {
+      const fromLift = lift.get();
+      const dir = targetX > x.get() ? 1 : -1;
+      const peak = Math.min(maxLift() + 40, Math.max(fromLift, targetLift) + 70);
+      setFacing(dir > 0 ? "right" : "left");
+      setAction("jump");
+      track(animate(scaleY, [0.78, 1.14, 1, 0.92, 1], { duration: 0.64, times: [0, 0.2, 0.5, 0.85, 1] }));
+      track(animate(x, targetX, { duration: 0.62, ease: "linear" }));
+      track(animate(rotate, [0, 16 * dir, 0], { duration: 0.62, ease: "easeInOut" }));
+      await settle(animate(lift, [fromLift, peak, targetLift], { duration: 0.62, times: [0, 0.55, 1], ease: ["easeOut", "easeIn"] }), 0.62);
+    }
+
+    // Hop from button to button, squashing each one as he lands.
+    async function buttonHop() {
+      const found = findLedges().sort(() => Math.random() - 0.5);
+      if (!found.length) return leap();
+      busy.current = true;
+      const e = epoch.current;
+      const gone = () => e !== epoch.current || dead.current;
+      for (const el of found.slice(0, 2 + Math.floor(Math.random() * 3))) {
+        if (shouldComeDown()) break;
+        const r = el.getBoundingClientRect();
+        const s = o.current.size;
+        const far = Math.max(minX(), window.innerWidth - s - EDGE_PAD);
+        const keep = (v: number) => Math.min(far, Math.max(minX(), v));
+        const spot = keep(r.left + rand(0, Math.max(0, r.width - s)) - (r.width < s ? (s - r.width) / 2 : 0));
+        const height = window.innerHeight - 15 - r.top - o.current.floor();
+        if (height < 12 || !el.isConnected) continue;
+        stepOff();
+        await jumpTo(spot, height);
+        if (gone()) return;
+        stepOn(el);
+        land(0.68);
+        setAction("idle");
+        await wait(rand(500, 1100));
+        if (gone()) return;
+        // Wide enough to stroll along.
+        const end = keep(spot - r.left > r.width / 2 ? r.left : r.right - s);
+        if (r.width > s * 2 && ledge.current === el) {
+          setFacing(end > x.get() ? "right" : "left");
+          setAction("walk");
+          const seconds = Math.min(2.2, Math.abs(end - x.get()) / 100);
+          await settle(animate(x, end, { duration: seconds, ease: "linear" }), seconds);
+          if (gone()) return;
+          setAction("idle");
+          await wait(300);
+          if (gone()) return;
+        }
+        // Someone is reaching for something: get out of the way.
+        if (nearCursor()) break;
+      }
+      stepOff();
+      return dive(e);
+    }
+
+    // The lid flies off and he bursts into confetti, then puts himself together.
+    async function pop() {
+      busy.current = true;
+      const e = epoch.current;
+      await settle(animate(scaleY, [1, 0.7], { duration: 0.22, ease: "easeOut" }), 0.22);
+      if (e !== epoch.current) return;
+      setAction("pop");
+      track(animate(scaleY, [0.7, 1.16, 0.94, 1], { duration: 0.6 }));
+      await settle(animate(y, [0, -44, 0, -10, 0], { duration: 1.15, ease: "easeOut" }), 1.15);
+      if (e !== epoch.current) return;
+      setAction("idle");
+      busy.current = false;
+    }
+
+    // A box can roll: corner over corner across the floor.
+    async function tumble() {
+      const from = x.get();
+      const target = somewhereElse(120, 260);
+      const rolls = Math.max(2, Math.min(5, Math.round(Math.abs(target - from) / 55)));
+      const dir = target > from ? 1 : -1;
+      busy.current = true;
+      const e = epoch.current;
+      setFacing(dir > 0 ? "right" : "left");
+      setAction("somersault");
+      for (let i = 1; i <= rolls; i++) {
+        track(animate(x, from + ((target - from) * i) / rolls, { duration: 0.26, ease: "linear" }));
+        track(animate(y, [0, -15, 0], { duration: 0.26, ease: "easeInOut" }));
+        await settle(animate(rotate, 90 * i * dir, { duration: 0.26, ease: "easeInOut" }), 0.26);
+        if (e !== epoch.current) return;
+      }
+      // Right himself with a wobble, turning whichever way is shorter.
+      const over = (rolls * 90) % 360;
+      rotate.set(over * dir);
+      await settle(animate(rotate, (over > 180 ? 360 : 0) * dir, { type: "spring", stiffness: 210, damping: 13 }), 0.5);
+      if (e !== epoch.current) return;
+      rotate.set(0);
+      land();
+      setAction("idle");
+      busy.current = false;
     }
 
     async function walkTo(target: number, speed = 70) {
@@ -495,18 +725,26 @@ export function useBuddyBrain(opts: BrainOptions) {
       const r = o.current;
       // Quiet mode and reduced motion: he stays where he is.
       if (!r.canRoam) return;
-      if (now < nextBigAt.current) return Math.random() < 0.6 ? skip() : walkTo(somewhereElse(120, 340), 90);
+      if (now < nextBigAt.current) {
+        const roll = Math.random();
+        if (roll < 0.45) return skip();
+        if (roll < 0.7) return tumble();
+        return walkTo(somewhereElse(120, 340), 100);
+      }
 
-      nextBigAt.current = now + rand(5_000, 10_000);
-      if (now - lastClimbAt.current > 45_000 && Math.random() < 0.45) return climb();
+      nextBigAt.current = now + rand(2_500, 5_500);
+      if (now - lastGrappleAt.current > 14_000) return grapple(Math.random() < 0.35 ? 2 : 1);
+      if (now - lastClimbAt.current > 40_000 && Math.random() < 0.3) return climb();
       const roll = Math.random();
-      const flipOk = now - lastFlipAt.current > 9_000;
-      if (roll < 0.22) return leap();
-      if (roll < 0.44) return bellySlide();
-      if (roll < 0.60 && flipOk) return somersault();
-      if (roll < 0.74 && flipOk) return cartwheel();
-      if (roll < 0.84) return dash();
-      if (roll < 0.90) return peek();
+      const flipOk = now - lastFlipAt.current > 6_000;
+      if (roll < 0.30) return buttonHop();
+      if (roll < 0.42) return leap();
+      if (roll < 0.54) return bellySlide();
+      if (roll < 0.66) return pop();
+      if (roll < 0.76 && flipOk) return somersault();
+      if (roll < 0.85 && flipOk) return cartwheel();
+      if (roll < 0.91) return dash();
+      if (roll < 0.95) return peek();
       return dance();
     }
 
@@ -517,7 +755,7 @@ export function useBuddyBrain(opts: BrainOptions) {
 
     (async () => {
       while (!dead.current) {
-        await wait(rand(2500, 5000));
+        await wait(rand(800, 1900));
         if (dead.current) break;
         if (blocked()) continue;
         try { await step(); } catch { busy.current = false; setAction("idle"); }
@@ -538,6 +776,20 @@ export function useBuddyBrain(opts: BrainOptions) {
       track(animate(y, [0, -26, 0, -12, 0], { duration: 0.8, ease: "easeOut" }));
     }
     window.setTimeout(() => { if (!dead.current) setActionRaw((a) => (a === "celebrate" ? "idle" : a)); }, 1800);
+  }
+
+  /** A new page: let go of whatever he was on and hop in. */
+  function arrive() {
+    if (locked.current || o.current.still || o.current.hold) return;
+    epoch.current += 1;
+    stopAll();
+    busy.current = false;
+    rotate.set(0);
+    scaleY.set(1);
+    kick.set(0);
+    setActionRaw("idle");
+    track(animate(lift, 0, { duration: 0.35, ease: "easeIn" }));
+    track(animate(y, [0, -46, 0, -12, 0], { duration: 0.8, ease: "easeOut" }));
   }
 
   /** A small hop in place; used when Tag is opened or catches something. */
@@ -624,5 +876,5 @@ export function useBuddyBrain(opts: BrainOptions) {
     nextBigAt.current = Date.now() + rand(6_000, 12_000);
   }
 
-  return { x, y, rotate, scaleY, lift, grab, carry, release, action, facing, asleep, look, celebrate, acknowledge, wake };
+  return { x, y, rotate, scaleY, lift, kick, ribbonX, ribbonY, ribbonOn, arrive, grab, carry, release, action, facing, asleep, look, celebrate, acknowledge, wake };
 }
