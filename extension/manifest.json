@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "GIVIT",
+  "short_name": "GIVIT",
+  "version": "0.1.0",
+  "description": "Tag, your GIVIT gift buddy, on the stores you already shop. Check whether something is cheaper elsewhere and ask Gift AI if it's a good gift.",
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "action": {
+    "default_title": "GIVIT",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" }
+  },
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.amazon.com/*",
+        "https://smile.amazon.com/*",
+        "https://www.target.com/*",
+        "https://www.walmart.com/*",
+        "https://www.etsy.com/*",
+        "https://www.bestbuy.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; width: 260px; background: #0a0a0d; color: #f3f0f5; font: 13px/1.45 Inter, "Segoe UI", system-ui, sans-serif; }
+  .wrap { padding: 16px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: -0.01em; }
+  .brand img { width: 22px; height: 22px; }
+  p { margin: 10px 0 14px; color: rgba(255,255,255,0.65); }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,0.08); border-bottom: 1px solid rgba(255,255,255,0.08); cursor: pointer; }
+  input { width: 16px; height: 16px; accent-color: #ff5a3d; }
+  .hidden { margin-top: 10px; font-size: 12px; color: rgba(255,255,255,0.5); }
+  .hidden button { background: none; border: 0; padding: 0; color: #ff7a5c; cursor: pointer; text-decoration: underline; font-size: 12px; }
+  a.open { display: block; margin-top: 14px; text-align: center; padding: 9px; border-radius: 10px; color: #fff; text-decoration: none; font-weight: 700; background: linear-gradient(120deg, #ff5a3d, #ff2f87); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><img src="icons/icon48.png" alt=""> GIVIT</div>
+  <p>Tag shows up on Amazon, Target, Walmart, Etsy and Best Buy. Click him on any product.</p>
+  <label>Show Tag on store pages <input id="enabled" type="checkbox"></label>
+  <div class="hidden" id="hidden"></div>
+  <a class="open" href="https://givit.site" target="_blank" rel="noopener">Open GIVIT</a>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>

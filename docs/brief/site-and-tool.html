@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GIVIT: the site and the tool</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  @page { size: Letter; margin: 0; }
+  :root {
+    --ink: #121116;
+    --muted: #5d5867;
+    --hair: #e6e1ea;
+    --ember: #ff5a3d;
+    --coral: #ff2f87;
+    --night: #0a0a0d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: Inter, system-ui, sans-serif;
+    color: var(--ink);
+    font-size: 10pt;
+    line-height: 1.45;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .page {
+    width: 8.5in;
+    height: 11in;
+    padding: 0.5in 0.65in 0.7in;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+  }
+  .page:last-child { page-break-after: auto; }
+  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  .eyebrow {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 7.5pt;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--ember);
+    margin: 0 0 6pt;
+  }
+  h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
+  h2 { font-size: 15pt; font-weight: 300; line-height: 1.2; }
+  h2 b, h1 b { font-weight: 600; }
+  h3 { font-size: 10.5pt; font-weight: 600; }
+  p { margin: 0 0 8pt; }
+  /* Plain colour: gradient text does not survive printing to PDF. */
+  .grad { color: var(--ember); }
+  .muted { color: var(--muted); }
+  section { margin-top: 15pt; }
+
+  /* Cover band */
+  .cover {
+    background: var(--night);
+    color: #fff;
+    border-radius: 18pt;
+    padding: 20pt 24pt 20pt;
+    position: relative;
+    overflow: hidden;
+  }
+  .cover::before {
+    content: "";
+    position: absolute;
+    width: 300pt; height: 300pt;
+    right: -90pt; top: -120pt;
+    background: radial-gradient(circle, rgba(255,90,61,0.32), rgba(255,47,135,0.12) 45%, transparent 70%);
+  }
+  .brand { display: flex; align-items: center; gap: 10pt; position: relative; }
+  .brand svg.mark { width: 34pt; height: 34pt; }
+  .brand svg.word { height: 12pt; width: auto; color: #fff; }
+  .cover h1 {
+    position: relative;
+    margin-top: 16pt;
+    font-size: 27pt;
+    font-weight: 300;
+    line-height: 1.05;
+  }
+  .cover .lede {
+    position: relative;
+    margin: 8pt 0 0;
+    max-width: 390pt;
+    color: rgba(255,255,255,0.68);
+    font-size: 11pt;
+  }
+  .cover .stamp {
+    position: absolute; right: 28pt; top: 30pt;
+    font-family: "JetBrains Mono", monospace; font-size: 7.5pt; letter-spacing: 0.16em;
+    color: rgba(255,255,255,0.45); text-transform: uppercase;
+  }
+
+  /* Compare table */
+  table.compare { width: 100%; border-collapse: collapse; margin-top: 6pt; }
+  .compare th, .compare td { text-align: left; vertical-align: top; padding: 5.5pt 9pt; border-bottom: 1px solid var(--hair); }
+  .compare thead th { border-bottom: 1.5px solid var(--ink); padding-bottom: 7pt; }
+  .compare thead th .t { font-size: 12pt; font-weight: 600; letter-spacing: -0.01em; }
+  .compare thead th .s { display: block; font-family: "JetBrains Mono", monospace; font-size: 7pt; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-top: 2pt; font-weight: 500; }
+  .compare tbody th { width: 21%; font-family: "JetBrains Mono", monospace; font-size: 7.5pt; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-weight: 700; padding-top: 7pt; }
+  .compare td { width: 39.5%; }
+  .compare tr.thread td { background: linear-gradient(90deg, rgba(255,90,61,0.07), rgba(255,47,135,0.07)); }
+  .compare tr.thread th { color: var(--ember); }
+
+  /* Flow */
+  .flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin-top: 8pt; border-top: 1.5px solid var(--ink); }
+  .step { padding: 10pt 12pt 2pt 0; position: relative; }
+  .step + .step { padding-left: 12pt; border-left: 1px solid var(--hair); }
+  .step .n { font-family: "JetBrains Mono", monospace; font-size: 7.5pt; font-weight: 700; color: var(--ember); letter-spacing: 0.1em; }
+  .step .where { font-family: "JetBrains Mono", monospace; font-size: 7pt; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+  .step h3 { margin: 4pt 0 4pt; }
+  .step p { font-size: 9.5pt; color: var(--muted); margin: 0; }
+
+  .quote {
+    margin-top: 12pt;
+    padding: 10pt 0 0;
+    border-top: 1px solid var(--hair);
+    font-size: 13.5pt;
+    font-weight: 300;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+  }
+  .quote b { font-weight: 600; }
+
+  /* Page 2 */
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22pt; margin-top: 6pt; }
+  ul.clean { list-style: none; margin: 6pt 0 0; padding: 0; }
+  ul.clean li { padding: 4pt 0 4pt 14pt; border-bottom: 1px solid var(--hair); position: relative; font-size: 9.8pt; }
+  ul.clean li::before { content: ""; position: absolute; left: 0; top: 11pt; width: 6pt; height: 1.5pt; background: var(--ember); transform: rotate(-34deg); }
+  ul.clean li b { font-weight: 600; }
+
+  table.road { width: 100%; border-collapse: collapse; margin-top: 10pt; }
+  .road td, .road th { text-align: left; padding: 5pt 10pt 5pt 0; border-bottom: 1px solid var(--hair); vertical-align: top; font-size: 9.8pt; }
+  .road th { font-family: "JetBrains Mono", monospace; font-size: 7pt; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 700; border-bottom: 1.5px solid var(--ink); }
+  .road td.when { font-family: "JetBrains Mono", monospace; font-size: 8pt; font-weight: 700; color: var(--ember); width: 18%; white-space: nowrap; }
+  .road td.what { width: 34%; font-weight: 600; }
+
+  .tag-note {
+    margin-top: 14pt;
+    display: grid;
+    grid-template-columns: 62pt 1fr;
+    gap: 14pt;
+    align-items: center;
+    background: var(--night);
+    color: #fff;
+    border-radius: 14pt;
+    padding: 11pt 16pt;
+  }
+  .tag-note p { margin: 0; color: rgba(255,255,255,0.72); font-size: 9.8pt; }
+  .tag-note h3 { color: #fff; margin-bottom: 3pt; }
+
+  footer.foot {
+    position: absolute; left: 0.65in; right: 0.65in; bottom: 0.32in;
+    display: flex; justify-content: space-between;
+    font-family: "JetBrains Mono", monospace; font-size: 7pt; letter-spacing: 0.14em; text-transform: uppercase; color: #9a94a3;
+    border-top: 1px solid var(--hair); padding-top: 6pt;
+  }
+</style>
+</head>
+<body>
+
+<!-- ============================== PAGE 1 ============================== -->
+<div class="page">
+  <div class="cover">
+    <div class="stamp">Direction · Winter 2026</div>
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="g1" x1="10" y1="12" x2="54" y2="58" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff5a3d"/><stop offset="1" stop-color="#ff2f87"/></linearGradient>
+          <mask id="m1" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M -6.29 65.05 L 67.71 15.14 L 70.29 18.95 L -3.71 68.86 Z" fill="#000"/></mask>
+        </defs>
+        <g fill="url(#g1)">
+          <g mask="url(#m1)">
+            <path d="M 11 25 H 29.5 V 57 H 16 A 5 5 0 0 1 11 52 Z"/>
+            <path d="M 34.5 25 H 53 V 52 A 5 5 0 0 1 48 57 H 34.5 Z"/>
+          </g>
+          <path fill-rule="evenodd" d="M 30.5 23.5 L 16.5 14.5 L 13.5 4 L 24 7.5 Z M 26.75 18.95 L 19.47 14.27 L 17.91 8.81 L 23.37 10.63 Z"/>
+          <path fill-rule="evenodd" d="M 33.5 23.5 L 47.5 14.5 L 50.5 4 L 40 7.5 Z M 37.25 18.95 L 44.53 14.27 L 46.09 8.81 L 40.63 10.63 Z"/>
+        </g>
+      </svg>
+      <svg class="word" viewBox="0 0 142 40" aria-label="GIVIT">
+        <defs>
+          <mask id="w1" maskUnits="userSpaceOnUse" x="-4" y="-4" width="150" height="48">
+            <rect x="-4" y="-4" width="150" height="48" fill="#fff"/>
+            <path d="M -5.73 36.96 L 38.27 7.28 L 39.73 9.44 L -4.27 39.12 Z" fill="#000"/>
+            <path d="M 32.27 30.22 L 56.27 14.03 L 57.73 16.18 L 33.73 32.37 Z" fill="#000"/>
+            <path d="M 50.27 36.96 L 94.27 7.28 L 95.73 9.44 L 51.73 39.12 Z" fill="#000"/>
+            <path d="M 88.27 30.22 L 112.27 14.03 L 113.73 16.18 L 89.73 32.37 Z" fill="#000"/>
+            <path d="M 106.27 35.61 L 146.27 8.63 L 147.73 10.79 L 107.73 37.77 Z" fill="#000"/>
+          </mask>
+        </defs>
+        <g mask="url(#w1)" fill="currentColor">
+          <path d="M 27.66 9.88 A 13.5 16.5 0 1 0 30.5 20 L 18.5 20" fill="none" stroke="currentColor" stroke-width="7"/>
+          <rect x="41.5" y="0" width="7" height="40"/>
+          <path d="M 56 0 H 63.6 L 73 27.6 L 82.4 0 H 90 L 76.8 40 H 69.2 Z"/>
+          <rect x="97.5" y="0" width="7" height="40"/>
+          <g transform="translate(112 0)"><rect x="0" y="0" width="30" height="7"/><rect x="11.5" y="0" width="7" height="40"/></g>
+        </g>
+      </svg>
+    </div>
+    <h1>One memory, <b class="grad">two surfaces.</b></h1>
+    <p class="lede">The site is where you plan and remember. The tool is where GIVIT acts while you shop. The thread between them is the person you are shopping for.</p>
+  </div>
+
+  <section>
+    <p class="eyebrow">The split</p>
+    <h2>What lives where</h2>
+    <table class="compare">
+      <thead>
+        <tr>
+          <th></th>
+          <th><span class="t">The site</span><span class="s">givit.site</span></th>
+          <th><span class="t">The tool</span><span class="s">Browser extension + Tag</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th>Job</th><td>Plan and remember</td><td>Act while you shop</td></tr>
+        <tr><th>Core features</th><td>People and their dates, Gift AI, Secret Santa, Marketplace, membership</td><td>Price comparison, deals, "who is this for?", save an item to a person</td></tr>
+        <tr><th>When it's used</th><td>Weekly, and before an occasion</td><td>Every time you're on a store page</td></tr>
+        <tr><th>Where it runs</th><td>Any browser, phone or desktop</td><td>On top of Amazon, Target, Walmart, Etsy, Best Buy</td></tr>
+        <tr><th>What it learns</th><td>Interests, budgets, dates, past gifts</td><td>What you looked at and saved, and for whom</td></tr>
+        <tr class="thread"><th>Shared</th><td colspan="2">The same saved people, the same Gift AI, the same account and the same Tag on both</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <p class="eyebrow">The through line</p>
+    <h2>Everything attaches to a <b>person</b></h2>
+    <div class="flow">
+      <div class="step">
+        <div class="n">01</div>
+        <div class="where">On the site</div>
+        <h3>Save Mom once</h3>
+        <p>Her interests, her budget, her birthday. Gift AI knows her from then on.</p>
+      </div>
+      <div class="step">
+        <div class="n">02</div>
+        <div class="where">On Amazon, with the tool</div>
+        <h3>Tag speaks up</h3>
+        <p>"Mom's birthday is in 12 days. This is cheaper at Target." One click saves it to her.</p>
+      </div>
+      <div class="step">
+        <div class="n">03</div>
+        <div class="where">Back on the site</div>
+        <h3>It's already there</h3>
+        <p>Mom's profile shows what you saved, and Gift AI uses it the next time you ask.</p>
+      </div>
+    </div>
+    <p class="quote">GIVIT remembers who you're shopping for, <b>and finds it cheaper wherever you shop.</b></p>
+  </section>
+
+  <footer class="foot"><span>GIVIT · The site and the tool</span><span>1 / 2</span></footer>
+</div>
+
+<!-- ============================== PAGE 2 ============================== -->
+<div class="page">
+  <p class="eyebrow">Why both</p>
+  <h2>Each half fixes the other's <b>weak spot</b></h2>
+  <div class="cols">
+    <div>
+      <h3>The site alone</h3>
+      <ul class="clean">
+        <li>A gift list people forget to open</li>
+        <li>Our catalog can't beat Amazon on selection</li>
+        <li>Nothing happens at the moment someone is buying</li>
+      </ul>
+    </div>
+    <div>
+      <h3>The tool alone</h3>
+      <ul class="clean">
+        <li>Another price-comparison extension</li>
+        <li>No memory of who a gift is for</li>
+        <li>Nothing to bring people back between purchases</li>
+      </ul>
+    </div>
+  </div>
+  <p style="margin-top:10pt">Together, the site supplies the memory (who, when, what they love) and the tool supplies the moment (on the product page, ready to buy). No price-comparison extension knows it's Mom's birthday, and no gift list sits on the Amazon page with you. That pairing is what makes GIVIT different.</p>
+
+  <section>
+    <p class="eyebrow">The tool, version 1</p>
+    <h2>What the extension does <b>first</b></h2>
+    <div class="cols">
+      <ul class="clean">
+        <li><b>Tag on the page.</b> The same gift-box character, walking along the bottom of the store page.</li>
+        <li><b>Reads the product</b> the shopper is looking at: name and price, from that page only.</li>
+        <li><b>Cheaper elsewhere.</b> The same item at other stores, through official store APIs.</li>
+      </ul>
+      <ul class="clean">
+        <li><b>Save to a person,</b> picked from the people saved on the site.</li>
+        <li><b>Upcoming dates.</b> Whose birthday or occasion is next.</li>
+        <li><b>One account.</b> Signs in with the givit.site session; no second password.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Order of work</p>
+    <h2>Roadmap</h2>
+    <table class="road">
+      <thead><tr><th>When</th><th>What</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td class="when">Now</td><td class="what">Tag on Amazon (prototype)</td><td>Proves the tool idea in one install</td></tr>
+        <tr><td class="when">January</td><td class="what">Secret Santa join by QR code</td><td>Group gifting season, easy to share</td></tr>
+        <tr><td class="when">January</td><td class="what">Extension v1</td><td>Price comparison and save-to-person on 5 stores</td></tr>
+        <tr><td class="when">February</td><td class="what">Public profiles and connections</td><td>Link a saved person to their real account and wishlist</td></tr>
+        <tr><td class="when">Spring</td><td class="what">Price-drop alerts, coupons</td><td>Reasons to keep the tool installed</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="tag-note">
+    <svg viewBox="0 0 64 64" width="62" height="62" aria-hidden="true">
+      <defs><linearGradient id="g2" x1="10" y1="12" x2="54" y2="58" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff5a3d"/><stop offset="1" stop-color="#ff2f87"/></linearGradient></defs>
+      <rect x="12" y="24" width="40" height="32" rx="6" fill="url(#g2)"/>
+      <rect x="30" y="24" width="4" height="32" fill="#0a0a0d" opacity="0.35"/>
+      <rect x="18" y="31" width="28" height="15" rx="7" fill="#fff"/>
+      <circle cx="26" cy="38.5" r="2.4" fill="#121116"/><circle cx="38" cy="38.5" r="2.4" fill="#121116"/>
+      <path d="M 29 42 Q 32 44.5 35 42" stroke="#121116" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <path d="M 31 23 L 19 14 L 17 6 L 25 9 Z" fill="#ffc94a"/><path d="M 33 23 L 45 14 L 47 6 L 39 9 Z" fill="#ffc94a"/>
+    </svg>
+    <div>
+      <h3>Tag is the bridge</h3>
+      <p>The same character lives on givit.site and, with the extension installed, on the store pages people already shop. Seeing him in both places is what makes the site and the tool feel like one product.</p>
+    </div>
+  </div>
+
+  <footer class="foot"><span>GIVIT · The site and the tool</span><span>2 / 2</span></footer>
+</div>
+
+</body>
+</html>
