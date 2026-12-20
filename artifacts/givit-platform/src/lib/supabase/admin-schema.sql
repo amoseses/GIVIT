@@ -1377,3 +1377,64 @@ CREATE TRIGGER guard_autogift_order_insert
 -- still work but are kept only in the browser that uploaded them (see
 -- src/lib/recipient-photos.ts).
 ALTER TABLE gift_recipients ADD COLUMN IF NOT EXISTS photo_url TEXT;
+
+-- ============================================================
+-- LOCK DOWN PROFILES
+-- ============================================================
+-- profiles was readable by anyone, signed in or not ("Public profiles are
+-- viewable by everyone" USING (true)), which exposed every account's email,
+-- phone number and Stripe IDs through the public anon key. From here on a
+-- person can read only their own row, and admins can read all rows.
+--
+-- What other people legitimately need -- a display name and photo for a
+-- board owner or comment author, and "is there an account with this exact
+-- email" for adding someone to a Secret Santa group -- goes through the
+-- public_profiles view and find_profile_by_email() below, which expose
+-- nothing else. The app already uses both, and falls back gracefully
+-- until this has been run.
+--
+-- Server code (api/, server/api-lib) uses the service-role key and is not
+-- affected.
+
+-- Checked inside policies on profiles itself, so it has to bypass RLS
+-- (SECURITY DEFINER); a policy on profiles that queries profiles directly
+-- recurses forever.
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin');
+$$;
+
+DROP POLICY IF EXISTS "Public profiles are viewable by everyone" ON profiles;
+DROP POLICY IF EXISTS "Users can read their own profile" ON profiles;
+CREATE POLICY "Users can read their own profile" ON profiles FOR SELECT USING (auth.uid() = id);
+DROP POLICY IF EXISTS "Admins can read all profiles" ON profiles;
+CREATE POLICY "Admins can read all profiles" ON profiles FOR SELECT USING (public.is_admin());
+
+-- Names and photos only. Runs as the view owner, so it is readable even
+-- though profiles is not.
+CREATE OR REPLACE VIEW public.public_profiles AS
+  SELECT id, full_name, avatar_url FROM profiles;
+GRANT SELECT ON public.public_profiles TO anon, authenticated;
+
+-- One exact email in, at most one (id, name) out. Signed-in callers only,
+-- and no partial matching, so it cannot be used to list accounts.
+CREATE OR REPLACE FUNCTION public.find_profile_by_email(p_email text)
+RETURNS TABLE (id uuid, full_name text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT p.id, p.full_name
+  FROM profiles p
+  WHERE auth.uid() IS NOT NULL
+    AND lower(p.email) = lower(trim(p_email))
+  LIMIT 1;
+$$;
+REVOKE ALL ON FUNCTION public.find_profile_by_email(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.find_profile_by_email(text) TO authenticated;

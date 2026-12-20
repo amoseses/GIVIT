@@ -103,12 +103,23 @@ export async function getGroupParticipants(groupId: string) {
 // account would create a slot nobody could ever claim or see. profiles is
 // public-select (see admin-schema.sql), so this lookup works for any
 // signed-in caller, not just admins.
+//
+// Goes through find_profile_by_email(), which answers one exact email at a
+// time with id and name only, so nobody can list or search other people's
+// accounts. Falls back to a direct read while that function does not exist
+// yet on a database (the "LOCK DOWN PROFILES" migration in admin-schema.sql).
 export async function findProfileByEmail(email: string) {
   const supabase = getDb();
+  const wanted = email.trim();
+  const rpc = await supabase.rpc("find_profile_by_email", { p_email: wanted });
+  if (!rpc.error) {
+    const row = Array.isArray(rpc.data) ? rpc.data[0] : rpc.data;
+    return row ? ({ id: row.id, email: wanted, full_name: row.full_name ?? null }) : null;
+  }
   const { data, error } = await supabase
     .from("profiles")
     .select("id, email, full_name")
-    .ilike("email", email.trim())
+    .ilike("email", wanted)
     .maybeSingle();
   if (error) console.error("findProfileByEmail failed:", error.message);
   return data as { id: string; email: string; full_name: string | null } | null;

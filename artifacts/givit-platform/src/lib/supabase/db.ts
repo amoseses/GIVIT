@@ -29,6 +29,19 @@ export async function getAllProfiles() {
   return data ?? [];
 }
 
+// Display names for other people (board owners, comment authors). Read from
+// the public_profiles view, which exposes only id, full_name and
+// avatar_url -- profiles itself is private to its owner and admins (see
+// "LOCK DOWN PROFILES" in admin-schema.sql). Falls back to profiles while
+// that migration has not been run on a database yet.
+async function getPublicNames(userIds: string[]): Promise<Map<string, string | null>> {
+  if (userIds.length === 0) return new Map();
+  const supabase = getDb();
+  let { data, error } = await supabase.from("public_profiles").select("id, full_name").in("id", userIds);
+  if (error) ({ data } = await supabase.from("profiles").select("id, full_name").in("id", userIds));
+  return new Map((data ?? []).map((p: any) => [p.id, p.full_name ?? null]));
+}
+
 // ============================================================
 // PRODUCTS
 // ============================================================
@@ -439,11 +452,8 @@ export async function getPublicBoards() {
     .order("likes", { ascending: false });
   if (!boards || boards.length === 0) return [];
 
-  const userIds = Array.from(new Set(boards.map((b: any) => b.user_id).filter(Boolean)));
-  const { data: profiles } = userIds.length
-    ? await supabase.from("profiles").select("id, full_name").in("id", userIds)
-    : { data: [] as { id: string; full_name: string | null }[] };
-  const nameById = new Map((profiles ?? []).map((p: any) => [p.id, p.full_name]));
+  const userIds = Array.from(new Set(boards.map((b: any) => b.user_id).filter(Boolean))) as string[];
+  const nameById = await getPublicNames(userIds);
 
   return boards.map((b: any) => ({ ...b, profiles: { full_name: nameById.get(b.user_id) ?? null } }));
 }
@@ -534,11 +544,8 @@ export async function getBoardComments(boardId: string) {
     .order("created_at", { ascending: true });
   if (!comments || comments.length === 0) return [];
 
-  const userIds = Array.from(new Set(comments.map((c: any) => c.user_id).filter(Boolean)));
-  const { data: profiles } = userIds.length
-    ? await supabase.from("profiles").select("id, full_name").in("id", userIds)
-    : { data: [] as { id: string; full_name: string | null }[] };
-  const nameById = new Map((profiles ?? []).map((p: any) => [p.id, p.full_name]));
+  const userIds = Array.from(new Set(comments.map((c: any) => c.user_id).filter(Boolean))) as string[];
+  const nameById = await getPublicNames(userIds);
 
   return comments.map((c: any) => ({ ...c, author_name: nameById.get(c.user_id) ?? "GIVIT user" }));
 }
