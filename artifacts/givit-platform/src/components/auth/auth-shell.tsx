@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { ShieldCheck, CreditCard } from "lucide-react";
 import { RibbonBow } from "@/components/ui/givit-glyphs";
 import { Reveal } from "@/components/ui/reveal";
+import { GivitMark, GivitWordmark } from "@/components/brand/givit-logo";
 
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
@@ -12,8 +13,8 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
         <div className="pointer-events-none absolute bottom-0 right-0 h-64 w-64 animate-drift-slow rounded-full bg-givit-coral/12 blur-3xl" />
 
         <Link href="/" className="relative flex items-center gap-2">
-          <img src="/Screenshot 2026-06-23 095149.png" alt="GIVIT" className="h-9 w-9 rounded-lg object-cover" />
-          <span className="font-serif text-2xl font-bold text-white">GIVIT</span>
+          <GivitMark className="h-10 w-10" glow title="GIVIT" />
+          <GivitWordmark className="h-[17px] w-auto text-white" />
         </Link>
 
         <Reveal variant="blur" className="relative space-y-6">
@@ -35,7 +36,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-givit-ember">
               <RibbonBow className="h-4 w-4 text-white" />
             </div>
-            <span className="font-serif text-2xl font-bold text-givit-ink">GIVIT</span>
+            <GivitWordmark className="h-[17px] w-auto text-givit-ink" />
           </Link>
           <Reveal variant="blur" delayMs={80}>
             {children}

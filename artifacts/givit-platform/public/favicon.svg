@@ -1,4 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="7" fill="#E85D26"/>
-  <text x="16" y="22" font-size="18" text-anchor="middle" font-family="serif" font-weight="bold" fill="white">G</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="g" x1="10" y1="12" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff5a3d"/>
+      <stop offset="1" stop-color="#ff2f87"/>
+    </linearGradient>
+    <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="#fff"/>
+      <path d="M -6.29 65.05 L 67.71 15.14 L 70.29 18.95 L -3.71 68.86 Z" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0a0a0d"/>
+  <g fill="url(#g)" transform="translate(3.2 3.6) scale(0.9)">
+    <g mask="url(#m)">
+      <path d="M 11 25 H 29.5 V 57 H 16 A 5 5 0 0 1 11 52 Z"/>
+      <path d="M 34.5 25 H 53 V 52 A 5 5 0 0 1 48 57 H 34.5 Z"/>
+    </g>
+    <path fill-rule="evenodd" d="M 30.5 23.5 L 16.5 14.5 L 13.5 4 L 24 7.5 Z M 25.62 17.71 L 18.91 13.39 L 17.46 8.36 L 22.5 10.04 Z"/>
+    <path fill-rule="evenodd" d="M 33.5 23.5 L 47.5 14.5 L 50.5 4 L 40 7.5 Z M 38.38 17.71 L 45.09 13.39 L 46.53 8.36 L 41.49 10.04 Z"/>
+  </g>
 </svg>

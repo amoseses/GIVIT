@@ -13,6 +13,7 @@ import { HolidayWreath } from "@/components/ui/holiday-wreath";
 import { HolidayGarland } from "@/components/ui/holiday-garland";
 import { useSeason } from "@/lib/season";
 import { AUTOGIFT_VISIBLE } from "@/lib/flags";
+import { GivitMark, GivitWordmark } from "@/components/brand/givit-logo";
 
 
 // Your Gift AI leads and is the only filled item: it's the product now,
@@ -51,12 +52,10 @@ export function SiteHeader() {
         <div className="container flex items-center justify-between gap-3 py-2.5 md:py-3">
           <Link href="/home" className="shrink-0 flex items-center gap-2">
             <span className="relative shrink-0">
-              <img src="/Screenshot 2026-06-23 095149.png" alt="GIVIT" className="h-8 w-8 rounded-md object-cover" />
+              <GivitMark className="h-9 w-9" title="GIVIT" />
               {season.decorations.garland && <HolidayWreath className="absolute -right-2.5 -top-2.5 h-5 w-5 drop-shadow-sm" />}
             </span>
-            <span className="font-serif text-xl font-bold tracking-tight hidden sm:block">
-              GIVIT
-            </span>
+            <GivitWordmark className="hidden h-[15px] w-auto sm:block" />
           </Link>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">

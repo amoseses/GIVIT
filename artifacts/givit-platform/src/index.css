@@ -583,13 +583,17 @@ html, body {
 .tag-armR { transform-origin: 15% 12%; animation: tag-swayR 2.4s ease-in-out infinite; }
 .tag-walk .tag-armL { animation: tag-step 360ms ease-in-out infinite reverse; }
 .tag-walk .tag-armR { animation: tag-step 360ms ease-in-out infinite; }
-.tag-celebrate .tag-armL, .tag-jump .tag-armL, .tag-pop .tag-armL { animation: tag-cheerL 420ms ease-in-out infinite; }
-.tag-celebrate .tag-armR, .tag-jump .tag-armR, .tag-pop .tag-armR { animation: tag-cheerR 420ms ease-in-out infinite; }
+.tag-celebrate .tag-armL, .tag-pop .tag-armL { animation: tag-cheerL 420ms ease-in-out infinite; }
+.tag-celebrate .tag-armR, .tag-pop .tag-armR { animation: tag-cheerR 420ms ease-in-out infinite; }
+/* Hopping: arms up and legs tucked, held still. A looping flap has its own
+   rhythm that never lines up with the hop itself, which read as jittery. */
+.tag-jump .tag-armL { animation: none; transform: rotate(98deg); transition: transform 120ms ease-out; }
+.tag-jump .tag-armR { animation: none; transform: rotate(-98deg); transition: transform 120ms ease-out; }
 .tag-float .tag-armL, .tag-swing .tag-armL { animation: none; transform: rotate(106deg); }
 .tag-float .tag-armR, .tag-swing .tag-armR { animation: none; transform: rotate(-106deg); }
 .tag-throw .tag-armR { animation: tag-throw 420ms ease-out both; }
-.tag-float .tag-legL, .tag-swing .tag-legL, .tag-jump .tag-legL { animation: tag-dangle 420ms ease-in-out infinite; }
-.tag-float .tag-legR, .tag-swing .tag-legR, .tag-jump .tag-legR { animation: tag-dangle 420ms ease-in-out infinite reverse; }
+.tag-float .tag-legL, .tag-swing .tag-legL { animation: tag-dangle 420ms ease-in-out infinite; }
+.tag-float .tag-legR, .tag-swing .tag-legR { animation: tag-dangle 420ms ease-in-out infinite reverse; }
 @keyframes tag-swayL { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(10deg); } }
 @keyframes tag-swayR { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-10deg); } }
 @keyframes tag-throw { 0% { transform: rotate(0); } 35% { transform: rotate(40deg); } 70%, 100% { transform: rotate(-116deg); } }

@@ -272,13 +272,114 @@ export function useBuddyBrain(opts: BrainOptions) {
     // A small squash on landing: the whole point of every move below.
     const land = (depth = 0.82) => { track(animate(scaleY, [1, depth, 1.05, 1], { duration: 0.32, times: [0, 0.3, 0.65, 1] })); };
 
+    // One timeline for a run of hops, shared by every channel. Height, squash
+    // and tilt all key off the same takeoff / apex / landing moments, so the
+    // stretch happens as he leaves the ground, the squash exactly as he
+    // touches down, and any lean or sway peaks at the top of each hop. Before
+    // this each channel had its own length and keyframe count, which is what
+    // made his moves look loose and out of step.
+    //
+    // Rising decelerates and falling accelerates (easeOut up, easeIn down),
+    // like a thrown object, instead of easeInOut's float at the apex.
+    type HopOpts = { toX?: number; sway?: number; lean?: number; squash?: number };
+    function hopFrames(heights: number[], { sway = 0, lean = 0, squash = 0.84 }: HopOpts) {
+      const n = heights.length;
+      const yv: number[] = [0];
+      const yt: number[] = [0];
+      const ye: ("easeOut" | "easeIn")[] = [];
+      const rv: number[] = [0];
+      const sv: number[] = [1];
+      const st: number[] = [0];
+      heights.forEach((h, i) => {
+        const a = i / n;
+        const b = (i + 1) / n;
+        const d = b - a;
+        yv.push(-h, 0);
+        yt.push(a + d / 2, b);
+        ye.push("easeOut", "easeIn");
+        rv.push(sway ? (i % 2 === 0 ? -sway : sway) : lean, 0);
+        sv.push(1.07, 1, 1, squash);
+        st.push(a + d * 0.14, a + d * 0.5, b - d * 0.1, b);
+      });
+      return { yv, yt, ye, rv, sv, st };
+    }
+    async function hops(heights: number[], duration: number, opts: HopOpts = {}) {
+      const e = epoch.current;
+      const f = hopFrames(heights, opts);
+      if (opts.toX != null) track(animate(x, opts.toX, { duration, ease: "linear" }));
+      if (opts.sway || opts.lean) track(animate(rotate, f.rv, { duration, times: f.yt, ease: "easeInOut" }));
+      track(animate(scaleY, f.sv, { duration, times: f.st }));
+      await settle(animate(y, f.yv, { duration, times: f.yt, ease: f.ye }), duration);
+      if (e !== epoch.current) return false;
+      y.set(0);
+      // Recover from the last landing's squash.
+      track(animate(scaleY, [opts.squash ?? 0.84, 1.04, 1], { duration: 0.22 }));
+      return true;
+    }
+
+    // ---- staying out of the way ---------------------------------------------
+    // Is anything clickable under where he would stand on the floor at `atX`?
+    // Checked at a few points over his body, skipping Tag himself.
+    const CONTROL = 'a[href], button, input, select, textarea, summary, label, [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="switch"], [contenteditable="true"]';
+    function hitsControl(px: number, py: number) {
+      if (px < 0 || py < 0 || px > window.innerWidth || py > window.innerHeight) return false;
+      return document.elementsFromPoint(px, py).some((el) => !el.closest(".givit-buddy") && Boolean(el.closest(CONTROL)));
+    }
+    function coversControl(atX: number) {
+      const s = o.current.size;
+      const bottom = window.innerHeight - 12 - o.current.floor();
+      return ([[0.2, 0.3], [0.8, 0.3], [0.5, 0.62], [0.5, 0.95]] as const)
+        .some(([fx, fy]) => hitsControl(atX + s * fx, bottom - s * fy));
+    }
+    // The nearest floor spot that covers nothing, or null if there is none
+    // (a page whose whole bottom edge is product cards, say).
+    function clearSpot(near: number) {
+      for (let d = 36; d < window.innerWidth; d += 36) {
+        for (const c of [near - d, near + d]) {
+          if (c >= minX() && c <= maxX() && !coversControl(c)) return c;
+        }
+      }
+      return null;
+    }
+    // Resting on top of a button or link, or on the page being scrolled under
+    // him, is the one thing he is never allowed to do: he steps aside. Runs
+    // even while a cursor is near (that would otherwise pin him in place
+    // exactly where someone is trying to click).
+    async function yieldIfCovering() {
+      const r = o.current;
+      if (document.hidden || busy.current || locked.current || r.hold || !r.canRoam || modalOpen()) return false;
+      if (lift.get() >= 4 || ledge.current) return false;
+      if (!coversControl(x.get())) return false;
+      const spot = clearSpot(x.get());
+      if (spot != null) {
+        await walkTo(spot, 160);
+        return true;
+      }
+      // Nowhere on the floor is clear. Then he only moves when someone is
+      // actually reaching for what is under him: a quick shuffle away from
+      // the cursor, far enough to uncover it.
+      if (!nearCursor()) return false;
+      const away = pointer.current.x < x.get() + r.size / 2 ? 1 : -1;
+      let target = x.get() + away * r.size * 1.8;
+      if (target < minX() || target > maxX()) target = x.get() - away * r.size * 1.8;
+      target = Math.min(maxX(), Math.max(minX(), target));
+      if (Math.abs(target - x.get()) < 8) return false;
+      await walkTo(target, 280);
+      return true;
+    }
+    // A cursor heading for something under him gets an answer within half a
+    // second, not at his next scheduled move.
+    const yieldTimer = window.setInterval(() => {
+      if (busy.current || !nearCursor()) return;
+      void yieldIfCovering().catch(() => { busy.current = false; });
+    }, 450);
+
     // Three bounces, getting smaller.
     async function bounce() {
       busy.current = true;
       const e = epoch.current;
       setAction("hop");
-      track(animate(scaleY, [1, 1.08, 0.82, 1.04, 0.9, 1.02, 0.95, 1], { duration: 1, times: [0, 0.14, 0.3, 0.42, 0.6, 0.72, 0.88, 1] }));
-      await settle(animate(y, [0, -26, 0, -16, 0, -8, 0], { duration: 1, ease: "easeOut" }), 1);
+      if (!(await hops([26, 16, 8], 1, { squash: 0.86 }))) return;
       if (e !== epoch.current) return;
       setAction("idle");
       busy.current = false;
@@ -289,12 +390,10 @@ export function useBuddyBrain(opts: BrainOptions) {
       busy.current = true;
       const e = epoch.current;
       setAction("dance");
-      track(animate(x, somewhereElse(90, 200), { duration: 1.3, ease: "easeInOut" }));
-      track(animate(rotate, [0, -11, 11, -11, 11, -7, 7, 0], { duration: 1.3, ease: "easeInOut" }));
-      await settle(animate(y, [0, -12, 0, -12, 0, -12, 0, -9, 0], { duration: 1.3, ease: "easeOut" }), 1.3);
-      if (e !== epoch.current) return;
+      // Four beats; each beat is one hop with one sway, so they land together.
+      track(animate(x, somewhereElse(90, 200), { duration: 1.44, ease: "easeInOut" }));
+      if (!(await hops([12, 12, 12, 9], 1.44, { sway: 10, squash: 0.9 }))) return;
       rotate.set(0);
-      land(0.9);
       setAction("idle");
       busy.current = false;
     }
@@ -325,13 +424,9 @@ export function useBuddyBrain(opts: BrainOptions) {
       const from = x.get();
       for (let i = 1; i <= jumps; i++) {
         setAction("hop");
-        const high = rand(55, 105);
-        track(animate(scaleY, [0.8, 1.12, 1, 1, 0.78, 1], { duration: 0.62, times: [0, 0.18, 0.4, 0.8, 0.9, 1] }));
-        track(animate(x, from + (distance * i) / jumps, { duration: 0.56, ease: "linear" }));
-        track(animate(rotate, [0, distance > 0 ? 14 : -14, 0], { duration: 0.56, ease: "easeInOut" }));
-        await settle(animate(y, [0, -high, 0], { duration: 0.56, ease: "easeInOut" }), 0.56);
-        if (e !== epoch.current || dead.current) return;
-        await wait(90);
+        if (!(await hops([rand(55, 100)], 0.58, { toX: from + (distance * i) / jumps, lean: distance > 0 ? 12 : -12, squash: 0.8 }))) return;
+        if (dead.current) return;
+        await wait(110);
         if (e !== epoch.current || dead.current) return;
       }
       rotate.set(0);
@@ -403,8 +498,8 @@ export function useBuddyBrain(opts: BrainOptions) {
       for (let i = 1; i <= 3; i++) {
         if (shouldComeDown()) return dive(e);
         setAction("hop");
-        track(animate(scaleY, [0.78, 1.14, 1, 0.86, 1], { duration: 0.5, times: [0, 0.25, 0.6, 0.85, 1] }));
-        track(animate(y, [0, -26, 0], { duration: 0.48, ease: "easeInOut" }));
+        track(animate(scaleY, [0.8, 1.12, 1, 1, 0.86], { duration: 0.48, times: [0, 0.14, 0.5, 0.9, 1] }));
+        track(animate(y, [0, -26, 0], { duration: 0.48, times: [0, 0.5, 1], ease: ["easeOut", "easeIn"] }));
         await settle(animate(lift, (top * i) / 3, { duration: 0.48, ease: "easeOut" }), 0.48);
         if (e !== epoch.current || dead.current) return;
         await wait(160);
@@ -506,7 +601,11 @@ export function useBuddyBrain(opts: BrainOptions) {
         const solid = el.tagName === "BUTTON" || (parseFloat(css.borderTopLeftRadius) >= 6 && (css.backgroundColor !== "rgba(0, 0, 0, 0)" || css.backgroundImage !== "none" || parseFloat(css.borderTopWidth) > 0));
         if (!solid) return false;
         const seen = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return Boolean(seen && (el === seen || el.contains(seen)));
+        if (!seen || !(el === seen || el.contains(seen))) return false;
+        // Where he would stand must not be covering another control.
+        const s = o.current.size;
+        const cx = r.left + r.width / 2;
+        return !hitsControl(cx, r.top - s * 0.45) && !hitsControl(cx - s * 0.3, r.top - s * 0.2) && !hitsControl(cx + s * 0.3, r.top - s * 0.2);
       });
     }
 
@@ -517,7 +616,7 @@ export function useBuddyBrain(opts: BrainOptions) {
       const peak = Math.min(maxLift() + 40, Math.max(fromLift, targetLift) + 70);
       setFacing(dir > 0 ? "right" : "left");
       setAction("jump");
-      track(animate(scaleY, [0.78, 1.14, 1, 0.92, 1], { duration: 0.64, times: [0, 0.2, 0.5, 0.85, 1] }));
+      track(animate(scaleY, [0.8, 1.12, 1, 1], { duration: 0.62, times: [0, 0.14, 0.5, 1] }));
       track(animate(x, targetX, { duration: 0.62, ease: "linear" }));
       track(animate(rotate, [0, 16 * dir, 0], { duration: 0.62, ease: "easeInOut" }));
       await settle(animate(lift, [fromLift, peak, targetLift], { duration: 0.62, times: [0, 0.55, 1], ease: ["easeOut", "easeIn"] }), 0.62);
@@ -592,7 +691,7 @@ export function useBuddyBrain(opts: BrainOptions) {
       setAction("somersault");
       for (let i = 1; i <= rolls; i++) {
         track(animate(x, from + ((target - from) * i) / rolls, { duration: 0.26, ease: "linear" }));
-        track(animate(y, [0, -15, 0], { duration: 0.26, ease: "easeInOut" }));
+        track(animate(y, [0, -15, 0], { duration: 0.26, times: [0, 0.5, 1], ease: ["easeOut", "easeIn"] }));
         await settle(animate(rotate, 90 * i * dir, { duration: 0.26, ease: "easeInOut" }), 0.26);
         if (e !== epoch.current) return;
       }
@@ -627,7 +726,12 @@ export function useBuddyBrain(opts: BrainOptions) {
     async function dash() {
       const from = x.get();
       const target = from > (minX() + maxX()) / 2 ? minX() : maxX();
-      if (!o.current.still) track(animate(y, [0, -20, 0, -20, 0, -20, 0], { duration: 1, ease: "easeInOut" }));
+      const seconds = Math.abs(target - from) / 480;
+      const strides = Math.max(2, Math.round(seconds / 0.3));
+      if (!o.current.still) {
+        const f = hopFrames(Array(strides).fill(16), {});
+        track(animate(y, f.yv, { duration: seconds, times: f.yt, ease: f.ye }));
+      }
       await walkTo(target, 480);
     }
 
@@ -646,11 +750,12 @@ export function useBuddyBrain(opts: BrainOptions) {
       await settle(animate(scaleY, [1, 0.76], { duration: 0.14, ease: "easeOut" }), 0.14);
       if (e !== epoch.current) return;
       track(animate(x, target, { duration: t, ease: "linear" }));
-      track(animate(y, [0, double ? -110 : -80, 0], { duration: t, ease: "easeInOut" }));
-      track(animate(scaleY, [0.76, 1.12, 1, 1, 0.8, 1], { duration: t, times: [0, 0.2, 0.4, 0.8, 0.9, 1] }));
+      track(animate(y, [0, double ? -110 : -80, 0], { duration: t, times: [0, 0.5, 1], ease: ["easeOut", "easeIn"] }));
+      track(animate(scaleY, [0.76, 1.12, 1, 1, 0.8], { duration: t, times: [0, 0.14, 0.5, 0.9, 1] }));
       await settle(animate(rotate, 360 * dir * (double ? 2 : 1), { duration: t, ease: "easeInOut" }), t);
       if (e !== epoch.current) return;
       rotate.set(0);
+      track(animate(scaleY, [0.8, 1.04, 1], { duration: 0.22 }));
       setAction("idle");
       busy.current = false;
     }
@@ -668,7 +773,7 @@ export function useBuddyBrain(opts: BrainOptions) {
       setFacing(dir > 0 ? "right" : "left");
       setAction("somersault");
       track(animate(x, target, { duration: 1, ease: "easeInOut" }));
-      track(animate(y, [0, -34, 0], { duration: 1, ease: "easeInOut" }));
+      track(animate(y, [0, -34, 0], { duration: 1, times: [0, 0.5, 1], ease: ["easeOut", "easeIn"] }));
       await settle(animate(rotate, 360 * dir, { duration: 1, ease: "easeInOut" }), 1);
       if (e !== epoch.current) return;
       rotate.set(0);
@@ -711,10 +816,8 @@ export function useBuddyBrain(opts: BrainOptions) {
       setFacing(distance > 0 ? "right" : "left");
       for (let i = 1; i <= jumps; i++) {
         setAction("hop");
-        track(animate(scaleY, [0.86, 1.1, 1, 0.84, 1], { duration: 0.36, times: [0, 0.25, 0.6, 0.85, 1] }));
-        track(animate(x, from + (distance * i) / jumps, { duration: 0.34, ease: "linear" }));
-        await settle(animate(y, [0, -24, 0], { duration: 0.34, ease: "easeInOut" }), 0.34);
-        if (e !== epoch.current || dead.current) return;
+        if (!(await hops([22], 0.36, { toX: from + (distance * i) / jumps, squash: 0.86 }))) return;
+        if (dead.current) return;
       }
       setAction("idle");
       busy.current = false;
@@ -732,11 +835,11 @@ export function useBuddyBrain(opts: BrainOptions) {
         return walkTo(somewhereElse(120, 340), 100);
       }
 
-      nextBigAt.current = now + rand(2_500, 5_500);
-      if (now - lastGrappleAt.current > 14_000) return grapple(Math.random() < 0.35 ? 2 : 1);
-      if (now - lastClimbAt.current > 40_000 && Math.random() < 0.3) return climb();
+      nextBigAt.current = now + rand(3_200, 6_800);
+      if (now - lastGrappleAt.current > 18_000) return grapple(Math.random() < 0.3 ? 2 : 1);
+      if (now - lastClimbAt.current > 60_000 && Math.random() < 0.3) return climb();
       const roll = Math.random();
-      const flipOk = now - lastFlipAt.current > 6_000;
+      const flipOk = now - lastFlipAt.current > 8_000;
       if (roll < 0.30) return buttonHop();
       if (roll < 0.42) return leap();
       if (roll < 0.54) return bellySlide();
@@ -755,14 +858,19 @@ export function useBuddyBrain(opts: BrainOptions) {
 
     (async () => {
       while (!dead.current) {
-        await wait(rand(800, 1900));
+        await wait(rand(1_000, 2_300));
         if (dead.current) break;
+        try { if (await yieldIfCovering()) continue; } catch { busy.current = false; }
         if (blocked()) continue;
-        try { await step(); } catch { busy.current = false; setAction("idle"); }
+        try {
+          await step();
+          // Wherever the move ended, do not stay parked over something clickable.
+          if (!dead.current) await yieldIfCovering();
+        } catch { busy.current = false; setAction("idle"); }
       }
     })();
 
-    return () => { window.clearTimeout(timer); };
+    return () => { window.clearTimeout(timer); window.clearInterval(yieldTimer); };
     // The loop reads everything through refs; it only restarts with the component.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

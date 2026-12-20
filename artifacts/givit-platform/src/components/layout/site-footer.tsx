@@ -8,6 +8,7 @@ import { useSeason } from "@/lib/season";
 import { AUTOGIFT_VISIBLE } from "@/lib/flags";
 import { useAuth } from "@/lib/auth/use-auth";
 import { createClient } from "@/lib/supabase/client";
+import { GivitMark, GivitWordmark } from "@/components/brand/givit-logo";
 
 export function SiteFooter() {
   const { user } = useAuth();
@@ -29,12 +30,10 @@ export function SiteFooter() {
           <div className="col-span-2">
             <Link href="/home" className="mb-3 flex items-center gap-2">
               <span className="relative shrink-0">
-                <img src="/Screenshot 2026-06-23 095149.png" alt="GIVIT" className="h-8 w-8 rounded-md object-cover" />
+                <GivitMark className="h-9 w-9" title="GIVIT" />
                 {season.decorations.garland && <HolidayWreath className="absolute -right-2.5 -top-2.5 h-5 w-5 drop-shadow-sm" />}
               </span>
-              <span className="font-serif text-lg font-bold text-foreground">
-                GIVIT
-              </span>
+              <GivitWordmark className="h-[13px] w-auto text-foreground" />
             </Link>
             <p className="max-w-[220px] text-xs leading-relaxed text-muted-foreground">
               AI gift discovery and a curated marketplace. No brand deals in rankings.

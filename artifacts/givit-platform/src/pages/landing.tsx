@@ -11,6 +11,7 @@ import { getMarketplaceProductBySlug } from "@/lib/data/marketplace";
 import { formatMoney } from "@/lib/format";
 import { Reveal } from "@/components/ui/reveal";
 import { MembershipSection } from "@/components/personalization/membership-section";
+import { GivitMark, GivitWordmark } from "@/components/brand/givit-logo";
 
 // Sections on the progress rail, in page order. "membership" only exists
 // on the page when that flag is on; the rail skips ids it can't find.
@@ -195,12 +196,10 @@ export default function LandingPage() {
 
       <div className="slide-up mb-10 flex flex-col items-center gap-3" style={{ animationDelay: "0ms" }}>
         <div className="relative">
-          <div className="animate-pulse-ring pointer-events-none absolute inset-0 rounded-2xl bg-givit-ember/15 blur-xl" />
-          <img src="/Screenshot 2026-06-23 095149.png" alt="GIVIT" className="animate-float relative h-20 w-20 rounded-2xl object-cover shadow-2xl md:h-24 md:w-24" />
+          <div className="animate-pulse-ring pointer-events-none absolute inset-2 rounded-full bg-givit-ember/20 blur-2xl" />
+          <GivitMark className="animate-float relative h-24 w-24 md:h-28 md:w-28" glow title="GIVIT" />
         </div>
-        <span className="font-serif text-3xl font-bold tracking-tight">
-          GIVIT
-        </span>
+        <GivitWordmark className="h-6 w-auto text-white md:h-7" />
       </div>
 
       <div className="slide-up relative max-w-2xl" style={{ animationDelay: "80ms" }}>
