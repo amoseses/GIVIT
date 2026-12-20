@@ -1,31 +1,31 @@
 # GIVIT: who does what, and what we build next (winter 2026)
 
-Written December 19, 2026 from the founders' call. Winter break is light work; full speed from mid-January.
+Winter break is light work; full speed from mid-January.
 
 ---
 
 ## 1. Responsibilities
 
 ### Abhi
-- Product and code on the site: Gift AI, Tag, Secret Santa, profiles.
-- Merges pull requests. Revant opens PRs; Abhi reviews and merges, and Vercel deploys `main` to givit.site.
-- Owns the plan in sections 3 to 5 below (site vs tool, connected profiles, the extension).
-- Runs the Supabase SQL each time a change needs it (see section 6).
+- Product and code: Gift AI, Tag, Secret Santa, profiles
+- Review and merge pull requests
+- Site vs tool, connected profiles, browser extension (sections 3 to 5)
+- Supabase SQL changes (section 6)
 
 ### Revant
-- UI and layout work, keeping the current look: dark, minimal, technical.
-- Works on a branch and opens a pull request for each change (one big PR or several, either is fine). Vercel builds a preview link for every PR, so Abhi can click through it before merging.
-- Researches credits and accelerators (section 7): which programs we qualify for, what each gives, deadlines.
-- Finds a use for the NVIDIA Inception credits (ask Atticus for access).
-- Domain search (section 8).
+- UI and layout
+- Open a pull request for each change
+- Credits and accelerators research (section 7)
+- NVIDIA Inception credits
+- Domain search (section 8)
 
 ### Atticus
-- Hires 4 interns, US-based only:
-  - **2 developers.** Smart, and very good at building with AI tools. Ask each for projects they have actually shipped, with links, and have them walk through one.
-  - **2 marketing / growth.** Can make real ads, not just post reels. AI video tools (Higgsfield, Claude's video skills and similar) are welcome only if the result looks genuine, not AI-generated. Ask for a portfolio of ads or videos they made.
-- Checks the Vercel environment variables (section 6), especially `GROQ_API_KEY`, which Gift AI depends on.
-- Amazon (the integration Atticus raised on the call).
-- Decides with Abhi whether the About page lists the three of us as "Founding team" without individual titles.
+- Hire 4 US-based interns
+  - 2 developers who build well with AI; ask for shipped projects
+  - 2 marketing who can make real ads; AI video only if it looks genuine; ask for a portfolio
+- Vercel environment variables, especially `GROQ_API_KEY` (section 6)
+- Amazon integration
+- About page: founding team
 
 ---
 
