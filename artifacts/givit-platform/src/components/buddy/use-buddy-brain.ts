@@ -73,6 +73,8 @@ export function useBuddyBrain(opts: BrainOptions) {
   const ribbonOn = useMotionValue(0);
   // Extra height from riding the page while it scrolls.
   const kick = useMotionValue(0);
+  // When the page last scrolled: no new tricks start until it has settled.
+  const lastScrollAt = useRef(0);
   const nextBigAt = useRef(Date.now() + rand(1_000, 2_200));
   const lastFlipAt = useRef(0);
   const pointer = useRef({ x: -9999, y: -9999 });
@@ -197,45 +199,50 @@ export function useBuddyBrain(opts: BrainOptions) {
     };
   }, []);
 
-  // ---- riding the scroll --------------------------------------------------
-  // He never stops for a scroll. He jogs and hops in step with the page (one
-  // hop for every couple of hundred pixels), and if he is standing on a button
-  // he stays on it until it leaves the screen.
+  // ---- while the page scrolls -----------------------------------------------
+  // He strolls along the floor in step with the page, and that is all.
+  //
+  // He used to bounce on every scroll event and, when standing on a button,
+  // re-place himself on it each event. Scroll events arrive in bursts and
+  // trail the real (compositor) scrolling, so he visibly jittered against the
+  // moving page, which read as the whole page shaking. Now a button he is on
+  // is stepped off once, smoothly, as soon as scrolling starts, and nothing
+  // he does while scrolling moves him up or down.
   useEffect(() => {
     let lastY = window.scrollY;
-    let travelled = 0;
     let heading = -1;
     let stopTimer = 0;
+    let walking = false;
     const onScroll = () => {
       const dy = Math.max(-140, Math.min(140, window.scrollY - lastY));
       lastY = window.scrollY;
+      if (dy) lastScrollAt.current = Date.now();
       if (!dy || locked.current || !o.current.canRoam || o.current.hold) return;
-      const el = ledge.current;
-      if (el) {
-        const top = el.getBoundingClientRect().top;
-        const next = window.innerHeight - 15 - top - o.current.floor();
-        if (el.isConnected && next > 0 && top > o.current.size * 1.2) { lift.set(next); return; }
+      if (ledge.current) {
         epoch.current += 1;
         stopAll();
         busy.current = false;
         rotate.set(0);
-        setActionRaw("jump");
-        track(animate(lift, 0, { duration: 0.4, ease: "easeIn" }));
+        y.set(0);
+        track(animate(lift, 0, { duration: 0.32, ease: "easeIn" }));
+        track(animate(scaleY, [1, 0.84, 1.04, 1], { duration: 0.36, delay: 0.3 }));
       }
-      travelled += Math.abs(dy);
-      kick.set(Math.abs(Math.sin((travelled / 220) * Math.PI)) * Math.min(46, 12 + Math.abs(dy) * 0.6));
-      if (!busy.current) {
-        let next = x.get() + heading * Math.abs(dy) * 0.3;
-        if (next <= minX() || next >= maxX()) { heading = -heading; next = Math.min(maxX(), Math.max(minX(), next)); }
+      kick.set(0);
+      if (!busy.current && lift.get() < 4) {
+        let next = x.get() + heading * Math.abs(dy) * 0.22;
+        if (next <= minX() || next >= maxX()) { heading = -heading; next = Math.min(maxX(), Math.max(minX(), next)); setFacing(heading > 0 ? "right" : "left"); }
         x.set(next);
-        setFacing(heading > 0 ? "right" : "left");
-        setAction("walk");
+        if (!walking) {
+          walking = true;
+          setFacing(heading > 0 ? "right" : "left");
+          setAction("walk");
+        }
       }
       window.clearTimeout(stopTimer);
       stopTimer = window.setTimeout(() => {
-        track(animate(kick, 0, { type: "spring", stiffness: 320, damping: 14 }));
-        if (!busy.current) { setAction("idle"); track(animate(scaleY, [1, 0.8, 1.06, 1], { duration: 0.34 })); }
-      }, 130);
+        if (walking && !busy.current) setAction("idle");
+        walking = false;
+      }, 160);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => { window.clearTimeout(stopTimer); window.removeEventListener("scroll", onScroll); };
@@ -267,7 +274,8 @@ export function useBuddyBrain(opts: BrainOptions) {
     const greetRef = greetFnRef;
     const blocked = () =>
       document.hidden || busy.current || locked.current || asleepRef.current || o.current.hold ||
-      (typingSomewhere() && Date.now() - lastKeyAt.current < 6000) || modalOpen() || nearCursor();
+      (typingSomewhere() && Date.now() - lastKeyAt.current < 6000) || modalOpen() || nearCursor() ||
+      Date.now() - lastScrollAt.current < 900;
 
     // A small squash on landing: the whole point of every move below.
     const land = (depth = 0.82) => { track(animate(scaleY, [1, depth, 1.05, 1], { duration: 0.32, times: [0, 0.3, 0.65, 1] })); };

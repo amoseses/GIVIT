@@ -45,10 +45,17 @@ export function TypewriterText({ text, className, speedMs = 22 }: { text: string
     return () => { observer.disconnect(); window.clearTimeout(fallback); };
   }, [text, speedMs]);
 
+  // The full line is always laid out (invisibly) underneath, and the typed
+  // part is drawn over it. Without that the element grew a line at a time
+  // as it typed, pushing everything below it (the footer included) down
+  // while someone was scrolling past -- the page visibly jumped.
   return (
-    <span ref={ref} className={className}>
-      {text.slice(0, shown)}
-      <span aria-hidden="true" className={`ml-0.5 inline-block h-[0.9em] w-[2px] translate-y-[0.1em] bg-current align-middle ${done ? "animate-cursor-blink" : "opacity-100"}`} />
+    <span ref={ref} className={`relative inline-block ${className ?? ""}`}>
+      <span aria-hidden="true" className="invisible">{text}</span>
+      <span className="absolute inset-0">
+        {text.slice(0, shown)}
+        <span aria-hidden="true" className={`ml-0.5 inline-block h-[0.9em] w-[2px] translate-y-[0.1em] bg-current align-middle ${done ? "animate-cursor-blink" : "opacity-100"}`} />
+      </span>
     </span>
   );
 }
